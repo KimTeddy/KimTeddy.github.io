@@ -741,8 +741,12 @@
     if (overviewBtn) overviewBtn.addEventListener('click', goOverview);
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowLeft') goTo(currentIndex < 0 ? centerIndex : currentIndex - 1);
-      if (e.key === 'ArrowRight') goTo(currentIndex < 0 ? centerIndex : currentIndex + 1);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+
+      if (e.key === 'ArrowLeft' || e.code === 'KeyA') goTo(currentIndex < 0 ? centerIndex : currentIndex - 1);
+      if (e.key === 'ArrowRight' || e.code === 'KeyD') goTo(currentIndex < 0 ? centerIndex : currentIndex + 1);
     });
   }
 

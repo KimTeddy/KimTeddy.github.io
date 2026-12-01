@@ -6,6 +6,7 @@
     initScrollProgress();
     initBackToTop();
     loadFooter();
+    initWasdScroll();
   }
 
   function highlightCurrentPage() {
@@ -91,6 +92,94 @@
       .then(function (r) { return r.text(); })
       .then(function (html) { placeholder.innerHTML = html; })
       .catch(function () { });
+  }
+
+  function initWasdScroll() {
+    // Skip on touch-only mobile devices
+    if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      return;
+    }
+
+    const keys = { w: false, s: false, a: false, d: false };
+    let rafId = null;
+    let lastTime = 0;
+
+    function isEditable(target) {
+      if (!target) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    }
+
+    function isHomeWithPet() {
+      // Main page uses WASD for the pixel bear
+      return Boolean(window.__pixelPet || document.querySelector('.pixel-pet') || document.querySelector('.bento-grid'));
+    }
+
+    function isPcbGalleryPage() {
+      return Boolean(document.getElementById('pcb-stage'));
+    }
+
+    function clearKeys() {
+      keys.w = keys.s = keys.a = keys.d = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      lastTime = 0;
+    }
+
+    function step(now) {
+      const dt = lastTime ? Math.min((now - lastTime) / 16.667, 3) : 1;
+      lastTime = now;
+
+      const speed = 13 * dt; // ~780px/s at 60fps
+      let dy = 0;
+      let dx = 0;
+
+      if (keys.w) dy -= speed;
+      if (keys.s) dy += speed;
+
+      // On non-PCB-gallery pages, allow A/D horizontal scroll if page overflows horizontally
+      if (!isPcbGalleryPage()) {
+        if (keys.a) dx -= speed;
+        if (keys.d) dx += speed;
+      }
+
+      if (dy !== 0 || dx !== 0) {
+        window.scrollBy({ top: dy, left: dx, behavior: 'instant' });
+      }
+
+      if (keys.w || keys.s || keys.a || keys.d) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+        lastTime = 0;
+      }
+    }
+
+    window.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target) || isHomeWithPet()) return;
+
+      if (e.code === 'KeyW') keys.w = true;
+      else if (e.code === 'KeyS') keys.s = true;
+      else if (e.code === 'KeyA') keys.a = true;
+      else if (e.code === 'KeyD') keys.d = true;
+      else return;
+
+      if (!rafId) {
+        lastTime = 0;
+        rafId = requestAnimationFrame(step);
+      }
+    });
+
+    window.addEventListener('keyup', function (e) {
+      if (e.code === 'KeyW') keys.w = false;
+      else if (e.code === 'KeyS') keys.s = false;
+      else if (e.code === 'KeyA') keys.a = false;
+      else if (e.code === 'KeyD') keys.d = false;
+    });
+
+    window.addEventListener('blur', clearKeys);
   }
 
   if (document.readyState === 'loading') {

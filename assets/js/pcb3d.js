@@ -35,7 +35,7 @@
 
   // "Home" state — normal viewing in the showcase section
   // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, and lowered.
-  const homeCameraPos = new THREE.Vector3(0.55, 0.10, 0.55); 
+  const homeCameraPos = new THREE.Vector3(0.55, 0.10, 0.55);
   const homeModelY = 0.05; // Raised slightly so it doesn't clip the floor
 
   // Reveal state
@@ -57,7 +57,7 @@
 
   // Reveal scene: separate scene + camera for the fullscreen intro
   let revealScene, revealCamera, revealModel;
-  
+
   // Magical effects
   let revealAura, sweepLight;
 
@@ -262,18 +262,18 @@
     const trussSegments = isMobileScene ? 4 : 8;
     const trussGeo = new THREE.CylinderGeometry(0.007, 0.007, trussSize + 0.02, trussSegments);
     const trussMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.9, roughness: 0.4 });
-    
+
     // Front, Back, Right, Left truss bars (Top and Bottom rails)
     const bars = [
-      { x: 0, y: trussY + 0.02, z: trussSize/2, rot: Math.PI/2 }, 
-      { x: 0, y: trussY + 0.02, z: -trussSize/2, rot: Math.PI/2 }, 
-      { x: trussSize/2, y: trussY + 0.02, z: 0, rot: 0 }, 
-      { x: -trussSize/2, y: trussY + 0.02, z: 0, rot: 0 },
+      { x: 0, y: trussY + 0.02, z: trussSize / 2, rot: Math.PI / 2 },
+      { x: 0, y: trussY + 0.02, z: -trussSize / 2, rot: Math.PI / 2 },
+      { x: trussSize / 2, y: trussY + 0.02, z: 0, rot: 0 },
+      { x: -trussSize / 2, y: trussY + 0.02, z: 0, rot: 0 },
       // Bottom rails
-      { x: 0, y: trussY - 0.02, z: trussSize/2, rot: Math.PI/2 }, 
-      { x: 0, y: trussY - 0.02, z: -trussSize/2, rot: Math.PI/2 }, 
-      { x: trussSize/2, y: trussY - 0.02, z: 0, rot: 0 }, 
-      { x: -trussSize/2, y: trussY - 0.02, z: 0, rot: 0 },
+      { x: 0, y: trussY - 0.02, z: trussSize / 2, rot: Math.PI / 2 },
+      { x: 0, y: trussY - 0.02, z: -trussSize / 2, rot: Math.PI / 2 },
+      { x: trussSize / 2, y: trussY - 0.02, z: 0, rot: 0 },
+      { x: -trussSize / 2, y: trussY - 0.02, z: 0, rot: 0 },
       // Diagonal crossbars to support center light
       { x: 0, y: trussY, z: 0, rot: Math.PI / 4, len: trussSize * 1.414 },
       { x: 0, y: trussY, z: 0, rot: -Math.PI / 4, len: trussSize * 1.414 }
@@ -313,26 +313,26 @@
       const cfg = spotConfigs[i];
       const isCorner = Math.abs(cfg.x) > half - 0.01 && Math.abs(cfg.z) > half - 0.01;
       const color = colors[i % 3]; // Alternate colors
-      
+
       // ONLY use real THREE.SpotLight for corners to preserve 60FPS performance.
-      const isReal = isCorner; 
-      
+      const isReal = isCorner;
+
       // Fixture Group
       const fixtureGroup = new THREE.Group();
       fixtureGroup.position.set(cfg.x, trussY - 0.02, cfg.z); // Attach to bottom rail
-      
+
       const panGroup = new THREE.Group();
       fixtureGroup.add(panGroup);
 
       // U-Bracket
       const bracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.2 });
-      
+
       // Top plate attaching to truss
       const bTopGeo = new THREE.BoxGeometry(0.032, 0.002, 0.016);
       const bTop = new THREE.Mesh(bTopGeo, bracketMat);
       bTop.position.y = 0.0;
       panGroup.add(bTop);
-      
+
       // Arms (longer downward to prevent clipping when tilted)
       const bArmGeo = new THREE.BoxGeometry(0.003, 0.035, 0.012);
       const bArmL = new THREE.Mesh(bArmGeo, bracketMat);
@@ -365,7 +365,7 @@
       const bezelSegments = isMobileScene ? 8 : 16;
       const bezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 8, bezelSegments);
       const bezel = new THREE.Mesh(bezelGeo, bodyMat);
-      bezel.position.z = -0.02; 
+      bezel.position.z = -0.02;
       headGroup.add(bezel);
 
       // Lens (Glowing face)
@@ -382,8 +382,8 @@
       const beamSegments = isMobileScene ? 12 : 32;
       const beamGeo = new THREE.CylinderGeometry(0.011, wide, dist, beamSegments, 1, true);
       beamGeo.rotateX(Math.PI / 2); // Top (+Y) to +Z. Base (-Y) to -Z.
-      beamGeo.translate(0, 0, -dist / 2 - 0.0205); 
-      
+      beamGeo.translate(0, 0, -dist / 2 - 0.0205);
+
       const beamMat = new THREE.MeshBasicMaterial({
         color: color,
         transparent: true,
@@ -394,7 +394,7 @@
       });
       const beam = new THREE.Mesh(beamGeo, beamMat);
       headGroup.add(beam);
-      
+
       targetScene.add(fixtureGroup);
 
       // Target to aim at (180 degree opposite of previous UP-OUTWARD: now DOWN-INWARD criss-cross)
@@ -404,15 +404,15 @@
       const tz = -10.0 * cfg.z;
       target.position.set(tx, -3.6, tz); // Aim deep into the floor for criss-cross effect
       targetScene.add(target);
-      
+
       headGroup.lookAt(target.position);
 
       if (isMainScene) {
         const phaseOffset = (cfg.x + cfg.z) * 4; // Wave effect
-        stageSpots.push({ 
-          target: target, 
+        stageSpots.push({
+          target: target,
           panGroup: panGroup,
-          head: headGroup, 
+          head: headGroup,
           beamMat: beamMat,
           baseOpacity: isCorner ? 0.08 : 0.06,
           baseX: tx,
@@ -426,20 +426,20 @@
     // ── Center Spotlight Shooting Straight Down ──
     const centerGroup = new THREE.Group();
     // Center at the exact intersection of the crossbars
-    centerGroup.position.set(0, trussY, 0); 
+    centerGroup.position.set(0, trussY, 0);
 
     const cPanGroup = new THREE.Group();
     centerGroup.add(cPanGroup);
 
     // U-Bracket
     const cBracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.2 });
-    
+
     // Top plate attaching to TOP of truss crossbars
     const cbTopGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.004, 16);
     const cbTop = new THREE.Mesh(cbTopGeo, cBracketMat);
     cbTop.position.y = 0.009; // Rest on top of crossbars (radius 0.007 + half thickness 0.002)
     cPanGroup.add(cbTop);
-    
+
     // Arms (reaching UPWARDS)
     const cbArmGeo = new THREE.BoxGeometry(0.003, 0.045, 0.012);
     const cbArmL = new THREE.Mesh(cbArmGeo, cBracketMat);
@@ -469,7 +469,7 @@
 
     const cBezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 8, isMobileScene ? 8 : 16);
     const cBezel = new THREE.Mesh(cBezelGeo, cBodyMat);
-    cBezel.position.z = -0.02; 
+    cBezel.position.z = -0.02;
     headGroup.add(cBezel);
 
     const cLensGeo = new THREE.CircleGeometry(0.01, isMobileScene ? 8 : 16);
@@ -483,7 +483,7 @@
     const cWide = 0.15; // match perimeter lights
     const cBeamGeo = new THREE.CylinderGeometry(0.011, cWide, cDist, isMobileScene ? 12 : 32, 1, true);
     cBeamGeo.rotateX(Math.PI / 2);
-    cBeamGeo.translate(0, 0, -cDist / 2 - 0.0205); 
+    cBeamGeo.translate(0, 0, -cDist / 2 - 0.0205);
     const cBeamMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -503,12 +503,12 @@
     headGroup.lookAt(cTarget.position); // Only head looks down, bracket stays fixed
 
     // Real center SpotLight removed to enhance diagonal shadows
-    
+
     if (isMainScene) {
-      stageSpots.push({ 
-        target: cTarget, 
+      stageSpots.push({
+        target: cTarget,
         panGroup: cPanGroup,
-        head: headGroup, 
+        head: headGroup,
         beamMat: cBeamMat,
         baseOpacity: 0.04,
         baseX: 0,
@@ -585,11 +585,11 @@
 
       const scaledCenter = center.multiplyScalar(scale);
       originalScene.position.sub(scaledCenter);
-      
+
       pcbModel.add(originalScene);
 
       // Tilt like a smartphone on a display stand (60 degrees back)
-      pcbModel.rotation.x = Math.PI / 3; 
+      pcbModel.rotation.x = Math.PI / 3;
       pcbModel.position.y += homeModelY;
 
       // Apply ARMI PCB material enhancements, LED detection, and via splitting
@@ -649,12 +649,12 @@
     revealCamera.aspect = aspect;
     revealCamera.fov = 32;
     revealCamera.updateProjectionMatrix();
-    
+
     // Adjust camera distance for mobile (portrait) so the PCB is not cut off
     // Base distance is 0.45. If aspect < 1.2, move camera further back proportionally.
     let zDist = 0.45;
     if (aspect < 1.2) {
-      zDist = 0.45 * (1.2 / aspect); 
+      zDist = 0.45 * (1.2 / aspect);
     }
     revealCamera.position.set(0, 0, zDist);
     revealCamera.lookAt(0, 0, 0);
@@ -718,7 +718,7 @@
     revealModel.rotation.set(1.2, -0.15, 0.05);
 
     // ─── MAGICAL EFFECTS SETUP ───
-    
+
     // 1. Create a soft radial gradient texture for aura and particles
     const texCanvas = document.createElement('canvas');
     texCanvas.width = 64; texCanvas.height = 64;
@@ -987,16 +987,16 @@
       // Model spins rapidly, shrinks, and falls out of view
       const time = t * 0.001;
       const currentY = -0.15 + Math.sin(time * 1.2) * 0.15;
-      
+
       // Accelerating curve for falling
-      const fallP = fp * fp; 
+      const fallP = fp * fp;
 
       // Spin rapidly left-right around the vertical axis (YXZ order makes Y vertical)
       revealModel.rotation.y = currentY + fallP * Math.PI * 6;
       // Tilt backwards slightly more as it falls
       revealModel.rotation.x = 1.25 + fallP * 0.5;
       revealModel.rotation.z = 0.05; // cancel wobble
-      
+
       // Shrink to zero
       const s = pcbModel.scale.x * (1 - fallP);
       revealModel.scale.setScalar(s);
@@ -1155,7 +1155,7 @@
       const aspect = w / h;
       revealCamera.aspect = aspect;
       revealCamera.updateProjectionMatrix();
-      
+
       const canvas = document.getElementById('pcb-reveal-canvas');
       if (canvas) {
         if (canvas.__renderer) canvas.__renderer.setSize(w, h);
@@ -1188,17 +1188,17 @@
       if (lightIntroStartTime === null) {
         lightIntroStartTime = Date.now();
       }
-      
+
       const now = Date.now();
       const time = now * 0.001;
-      const dt = _pcb3dLastTime ? Math.min((now - _pcb3dLastTime) / 1000, 0.05) : 1/60;
+      const dt = _pcb3dLastTime ? Math.min((now - _pcb3dLastTime) / 1000, 0.05) : 1 / 60;
       _pcb3dLastTime = now;
-      
+
       const introElapsed = (now - lightIntroStartTime) / 1000.0; // in seconds
-      
+
       // Phase 1: Sequential Turn-On (0.0 to 2.0 seconds)
       const turnOnProgress = Math.min(Math.max(introElapsed / 2.0, 0), 1);
-      
+
       // Phase 2: Simultaneous Swing-Down (2.0 to 3.5 seconds)
       const swingElapsed = Math.max(introElapsed - 2.0, 0);
       const swingProgress = Math.min(Math.max(swingElapsed / 1.5, 0), 1);
@@ -1212,18 +1212,18 @@
       // ── Stage Spotlights: fade in and align animation ──
       for (let i = 0; i < stageSpots.length; i++) {
         const s = stageSpots[i];
-        
+
         // Final fixed target position (criss-cross on the floor)
         const sweepX = s.baseX;
         const sweepZ = s.baseZ;
-        const sweepY = -3.6; 
-        
+        const sweepY = -3.6;
+
         // Starting Keyframe: target is high up and rotated 90 degrees sideways
         // This forces the panGroup to start at a different horizontal angle and sweep smoothly!
         let startX = -s.srcZ * 5.0;
-        let startY = 2.0; 
+        let startY = 2.0;
         let startZ = s.srcX * 5.0;
-        
+
         if (s.srcX === 0 && s.srcZ === 0) {
           // Center light finishes earlier than the others (at 60% of the animation duration)
           const centerSwingProgress = Math.min(swingProgress / 0.6, 1.0);
@@ -1233,14 +1233,14 @@
           const startAngle = Math.PI; // 180 degrees opposite start
           const endAngle = Math.PI + Math.PI * 2.5; // Spins around 1.25 times
           const currentAngle = startAngle + (endAngle - startAngle) * centerEase;
-          
+
           const startHeight = 10.0; // UP (180 opposite of DOWN)
           const endHeight = -5.0;   // DOWN (180 opposite of UP)
           const currentHeight = startHeight + (endHeight - startHeight) * centerEase;
-          
+
           // Shrink radius to near zero at the end so it points perfectly straight down!
-          const currentRadius = 2.0 * (1.0 - centerEase) + 0.001; 
-          
+          const currentRadius = 2.0 * (1.0 - centerEase) + 0.001;
+
           s.target.position.x = Math.cos(currentAngle) * currentRadius;
           s.target.position.y = currentHeight;
           s.target.position.z = Math.sin(currentAngle) * currentRadius;
@@ -1250,7 +1250,7 @@
           s.target.position.y = startY + (sweepY - startY) * ease;
           s.target.position.z = startZ + (sweepZ - startZ) * ease;
         }
-        
+
         if (s.panGroup && s.panGroup.parent) {
           const pPos = s.panGroup.parent.position;
           if (Math.abs(s.target.position.x - pPos.x) > 0.001 || Math.abs(s.target.position.z - pPos.z) > 0.001) {

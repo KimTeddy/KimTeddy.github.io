@@ -396,14 +396,17 @@
       border: 1px solid var(--border-subtle);
     }
 
-    .feature-card__img-wrap img {
+    .feature-card__img-wrap img,
+    .feature-card__img-wrap video {
+      display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
       transition: transform 0.5s ease;
     }
 
-    .feature-card:hover .feature-card__img-wrap img {
+    .feature-card:hover .feature-card__img-wrap img,
+    .feature-card:hover .feature-card__img-wrap video {
       transform: scale(1.05);
     }
 
@@ -487,7 +490,9 @@
     }
 
     .opengl-gif {
+      display: block;
       width: 100%;
+      height: auto;
       border-radius: var(--radius-lg);
       border: 1px solid rgba(255, 255, 255, 0.1);
     }
@@ -1129,8 +1134,12 @@
           </div>
         </div>
         <div class="feature-detail__visual">
-          <img src="../assets/projects/drivers-license-test-simulation/images/operation-rgbled-traffic-light.gif"
-            alt="Traffic Light Animation" class="feature-gif">
+          <video class="feature-gif" data-lazy-video muted loop playsinline preload="none" width="294" height="158"
+            poster="../assets/projects/drivers-license-test-simulation/images/operation-rgbled-traffic-light.jpg"
+            aria-label="Traffic Light Animation">
+            <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-rgbled-traffic-light.webm" type="video/webm">
+            <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-rgbled-traffic-light.mp4" type="video/mp4">
+          </video>
         </div>
       </div>
 
@@ -1155,8 +1164,12 @@
       <div class="feature-grid">
         <div class="feature-card">
           <div class="feature-card__img-wrap">
-            <img src="../assets/projects/drivers-license-test-simulation/images/operation-fnd-score-system.gif"
-              alt="FND Score">
+            <video data-lazy-video muted loop playsinline preload="none" width="480" height="320"
+              poster="../assets/projects/drivers-license-test-simulation/images/operation-fnd-score-system.jpg"
+              aria-label="FND Score">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-fnd-score-system.webm" type="video/webm">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-fnd-score-system.mp4" type="video/mp4">
+            </video>
           </div>
           <h4 class="feature-card__title">FND 동적 점수 표시</h4>
           <p class="feature-card__desc">감점 발생 시 차감 점수가 깜빡이며, 현재 점수가 서서히 줄어드는 애니메이션을 구현했습니다.</p>
@@ -1171,16 +1184,24 @@
         </div>
         <div class="feature-card">
           <div class="feature-card__img-wrap">
-            <img src="../assets/projects/drivers-license-test-simulation/images/operation-button.gif"
-              alt="Button Control">
+            <video data-lazy-video muted loop playsinline preload="none" width="410" height="224"
+              poster="../assets/projects/drivers-license-test-simulation/images/operation-button.jpg"
+              aria-label="Button Control">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-button.webm" type="video/webm">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-button.mp4" type="video/mp4">
+            </video>
           </div>
           <h4 class="feature-card__title">차량 기능 조작 테스트</h4>
           <p class="feature-card__desc">버튼 입력을 통해 전조등, 와이퍼 등 장내기능시험의 기초 조작 항목을 테스트합니다.</p>
         </div>
         <div class="feature-card">
           <div class="feature-card__img-wrap">
-            <img src="../assets/projects/drivers-license-test-simulation/images/operation-turn-signal.gif"
-              alt="Turn Signal">
+            <video data-lazy-video muted loop playsinline preload="none" width="404" height="218"
+              poster="../assets/projects/drivers-license-test-simulation/images/operation-turn-signal.jpg"
+              aria-label="Turn Signal">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-turn-signal.webm" type="video/webm">
+              <source data-src="../assets/projects/drivers-license-test-simulation/images/operation-turn-signal.mp4" type="video/mp4">
+            </video>
           </div>
           <h4 class="feature-card__title">방향지시등 및 비상등</h4>
           <p class="feature-card__desc">실제 차량과 동일한 릴레이 로직을 적용하여 방향지시등의 시각적/청각적 효과를 구현했습니다.</p>
@@ -1214,8 +1235,12 @@
         <p class="opengl-note">비록 기술적 제약으로 인해 최종 시스템에 통합되지는 못했지만, 초기 기획 단계에서 3D 시뮬레이션의 구현 가능성을 탐색했던 의미 있는 과정이었습니다.</p>
       </div>
       <div class="opengl-story__visual">
-        <img src="../assets/projects/drivers-license-test-simulation/images/initial-dev-opengl-3d.gif"
-          alt="Initial OpenGL Dev" class="opengl-gif">
+        <video class="opengl-gif" data-lazy-video muted loop playsinline preload="none" width="640" height="388"
+          poster="../assets/projects/drivers-license-test-simulation/images/initial-dev-opengl-3d.jpg"
+          aria-label="Initial OpenGL Dev">
+          <source data-src="../assets/projects/drivers-license-test-simulation/images/initial-dev-opengl-3d.webm" type="video/webm">
+          <source data-src="../assets/projects/drivers-license-test-simulation/images/initial-dev-opengl-3d.mp4" type="video/mp4">
+        </video>
         <div class="opengl-badge">Legacy Prototype</div>
       </div>
     </section>
@@ -1398,6 +1423,7 @@
   <script src="../assets/js/navigation.js"></script>
   <script src="../assets/js/animations.js"></script>
   <script src="../assets/js/artistic.js"></script>
+<script src="../assets/js/lazy-video.js"></script>
 
   <script>
     fetch('/footer.html').then(r => r.text()).then(h => document.getElementById('footer-placeholder').innerHTML = h);

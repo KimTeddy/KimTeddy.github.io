@@ -74,7 +74,7 @@ projects:
         description: "STM32F767과 FFT를 이용한 모기 감지 및 퇴치 시스템"
         team: "총 3명"
         role: "팀장, 마이크x2 양방향 배치(ADC)+FFT 알고리즘 사용 => 모기 위치+frequency 인식, PWM 핀 개수제한 문제 해결 (DEMUXx2 => 서보모터x4, LED 3파트 제어), 만능기판을 활용한 쉴드 형태 회로 구성 및 납땜, 배선 담당"
-        image: "assets/images/sections/projects/2023/nosquito.gif"
+        image: "assets/images/sections/projects/2023/nosquito.mp4"
         tags: ["2023", "C", "STM32", "hand-soldering", "Circuit-design", "마이크로프로세서응용"]
         duration: "2023년 6월 ~ 2023년 12월"
         links:
@@ -99,7 +99,7 @@ projects:
         description: "Verilog로 프로그래밍하여 ZedBoard에서 실행하여 키패드를 사용하고 RGB 포트로 화면 출력하는 컬링 게임"
         team: "총 3명"
         role: "팀원, GitHub 관리, 컬링 점수 규칙에 따른 점수 계산 알고리즘, 색상 12BIT 확장, 색상 값 parameter화, 기하학을 적용한 원 그리기 모듈, 타겟(과녁) 디자인"
-        image: "assets/images/sections/projects/2023/curling.gif"
+        image: "assets/images/sections/projects/2023/curling.mp4"
         tags: ["2023", "Verilog", "FPGA", "디지털시스템"]
         duration: "2023년 11월 23일 ~ 12월 12일"
         links:
@@ -161,7 +161,7 @@ projects:
         description: "OpenGL을 공부를 위해 개인적으로 코딩해 본 프로젝트"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2023/pong.gif"
+        image: "assets/images/sections/projects/2023/pong.mp4"
         tags: ["2023", "OpenGL", "Cpp", "컴퓨터그래픽스"]
         duration: "2023년 3월 4일"
         links:
@@ -171,7 +171,7 @@ projects:
         description: "Texture 없이 OpenGL을 활용한 <2D Car Escape Game>"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2023/car2d.gif"
+        image: "assets/images/sections/projects/2023/car2d.mp4"
         tags: ["2023", "OpenGL", "Cpp", "컴퓨터그래픽스"]
         duration: "2023년 5월 3일"
         links:
@@ -181,7 +181,7 @@ projects:
         description: "OpenGL과 GLUI를 활용한 <3D Car Escape Game>"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2023/car3d.gif"
+        image: "assets/images/sections/projects/2023/car3d.mp4"
         tags: ["2023", "OpenGL", "Cpp", "컴퓨터그래픽스"]
         duration: "2023년 6월 7일"
         links:
@@ -191,7 +191,7 @@ projects:
         description: "삼각함수 사용 자동차 3인칭 시점 변환"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2023/driver.gif"
+        image: "assets/images/sections/projects/2023/driver.mp4"
         tags: ["2023", "OpenGL", "Cpp", "임베디드시스템"]
         duration: "2023년 6월 7일"
         links:

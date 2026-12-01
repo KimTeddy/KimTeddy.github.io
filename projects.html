@@ -62,6 +62,7 @@
   <script src="assets/js/navigation.js"></script>
   <script src="assets/js/animations.js"></script>
   <script src="assets/js/artistic.js"></script>
+  <script src="assets/js/lazy-video.js"></script>
   <script>
     (function () {
       var attempt = 0;
@@ -102,7 +103,17 @@
               }
 
               var html = '';
-              if (p.image) html += '<img src="' + p.image + '" alt="' + p.title + '" class="card__image">';
+              if (p.image) {
+                if (/\.mp4$/i.test(p.image)) {
+                  var base = p.image.replace(/\.mp4$/i, '');
+                  html += '<video class="card__image" data-lazy-video muted loop playsinline preload="none" poster="' + base + '.jpg" aria-label="' + p.title + '">'
+                    + '<source data-src="' + base + '.webm" type="video/webm">'
+                    + '<source data-src="' + base + '.mp4" type="video/mp4">'
+                    + '</video>';
+                } else {
+                  html += '<img src="' + p.image + '" alt="' + p.title + '" class="card__image" loading="lazy" decoding="async">';
+                }
+              }
               html += '<h3 class="card__title">' + p.title + '</h3>';
               html += '<p class="card__desc">' + p.description + '</p>';
               if (p.role) {
@@ -154,8 +165,9 @@
             });
           });
 
-          // Re-init animations for dynamically added elements
+          // Re-init animations and lazy videos for dynamically added elements
           if (typeof window.reinitAnimations === 'function') window.reinitAnimations();
+          if (typeof window.initLazyVideos === 'function') window.initLazyVideos(container);
 
         }).catch(function (err) {
           if (++attempt < 3) setTimeout(load, 2000);

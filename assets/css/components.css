@@ -252,6 +252,7 @@ body.light-mode .nav {
 }
 
 .card__image {
+  display: block;
   width: 100%;
   aspect-ratio: 16/10;
   object-fit: cover;

@@ -58,6 +58,12 @@
   <script src="assets/js/artistic.js"></script>
 <script>
 (function(){
+  // YAML 텍스트를 innerHTML에 넣기 전 HTML 특수문자 이스케이프 (예: "<13일>"이 태그로 파싱되는 문제 방지)
+  function esc(v){
+    return String(v == null ? '' : v)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
   function load(){
     fetch('assets/data/seminars.yaml').then(function(r){return r.text()}).then(function(t){
       var data=jsyaml.load(t);
@@ -69,16 +75,16 @@
         card.className='card seminar-card';
         card.setAttribute('data-animate','fade-up');
         var html='';
-        if(s.image) html+='<img src="'+s.image+'" alt="'+s.title+'" class="seminar-card__image">';
-        html+='<h3 class="seminar-card__title">'+s.title+'</h3>';
-        html+='<p class="seminar-card__desc">'+s.description+'</p>';
+        if(s.image) html+='<img src="'+esc(s.image)+'" alt="'+esc(s.title)+'" class="seminar-card__image">';
+        html+='<h3 class="seminar-card__title">'+esc(s.title)+'</h3>';
+        html+='<p class="seminar-card__desc">'+esc(s.description)+'</p>';
         html+='<div class="seminar-card__footer">';
         html+='<div class="seminar-card__meta">';
-        html+='<span>👤 '+s.organizer+'</span>';
-        if(s.headcount) html+='<span>🎓 '+s.headcount+'명</span>';
-        html+='<span>📅 '+s.period+'</span>';
+        html+='<span>👤 '+esc(s.organizer)+'</span>';
+        if(s.headcount) html+='<span>🎓 '+esc(s.headcount)+'명</span>';
+        html+='<span>📅 '+esc(s.period)+'</span>';
         html+='</div>';
-        if(s.link) html+='<div class="link-icons"><a href="'+s.link+'" target="_blank"><img src="assets/images/logos/github-mark-white.svg" alt="GitHub" class="invert-light"></a></div>';
+        if(s.link) html+='<div class="link-icons"><a href="'+esc(s.link)+'" target="_blank"><img src="assets/images/logos/github-mark-white.svg" alt="GitHub" class="invert-light"></a></div>';
         html+='</div>';
         card.innerHTML=html;
         container.appendChild(card);

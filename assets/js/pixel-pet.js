@@ -2,6 +2,9 @@
  * Pixel Pet v2 - Physics Engine & Mouse interaction
  */
 
+const ENABLE_SOCCER_GOAL = true; // 커서 공 골대(미니 축구) 이스터에그 활성화 여부
+const ENABLE_WALL_JUMP = false;  // 월 점프(Wall Jump) 활성화 여부
+
 class PhysicsObject {
     constructor(el, x, y) {
         this.el = el;
@@ -27,10 +30,19 @@ class PhysicsObject {
         this._lastFrameTime = 0;
         this._dt = 1;  // normalized dt (1.0 = 60fps)
         this._dtSec = 1/60; // dt in seconds
+        this.dropThroughTimer = 0;
+        this.wallJumpLockTimer = 0;
+        this.isWasdActive = false;
     }
+
+    updateWasdState() {}
+    applyWasdControls() {}
+    updateSleepyReaction() {}
 
     update() {
         const dt = this._dt; // normalized: 1.0 at 60fps
+
+        this.updateWasdState();
 
         // If hanging from subtitle, skip normal physics
         if (this.isHangingSubtitle) {
@@ -49,10 +61,17 @@ class PhysicsObject {
         // Soccer kick cooldown
         if (this.soccerKickCooldown > 0) this.soccerKickCooldown -= dt;
 
+        // Drop-through platform & wall-jump lock timers
+        if (this.dropThroughTimer > 0) this.dropThroughTimer -= this._dtSec;
+        if (this.wallJumpLockTimer > 0) this.wallJumpLockTimer -= this._dtSec;
+
         // Apply mobile tilt force
         if (this._tiltForce) {
             this.vx += this._tiltForce * dt;
         }
+
+        // Apply PC WASD controls when active
+        this.applyWasdControls();
 
         this.vy += this.gravity * dt;
         this.vx *= Math.pow(this.friction, dt);
@@ -65,11 +84,12 @@ class PhysicsObject {
         this.checkBallCollision();
         this.checkStuck();
         this.checkJitter();
+        this.updateSleepyReaction();
         this.applyPosition();
     }
 
     checkStuck() {
-        if (this.isRidingBall || this.isHangingSubtitle || this.isHanging || !this.isGrounded) {
+        if (this.isRidingBall || this.isHangingSubtitle || this.isHanging || !this.isGrounded || this.isWasdActive) {
             this.stuckTimer = 0;
             return;
         }
@@ -94,7 +114,7 @@ class PhysicsObject {
     }
 
     checkJitter() {
-        if (!this.isGrounded || Math.abs(this.vx) < 0.1) {
+        if (!this.isGrounded || Math.abs(this.vx) < 0.1 || this.isWasdActive) {
             this.lastVx = this.vx;
             return;
         }
@@ -175,8 +195,9 @@ class PhysicsObject {
                 return;
             }
 
-            // 15% chance to play soccer, 85% to mount
-            if (Math.random() < 0.15) {
+            // Higher soccer chance when mini soccer goal is enabled
+            const soccerChance = ENABLE_SOCCER_GOAL ? 0.35 : 0.15;
+            if (Math.random() < soccerChance) {
                 this.isSoccerMode = true;
                 this.soccerKickCount = 0;
                 this.soccerMaxKicks = 3 + Math.floor(Math.random() * 4); // 3~6 kicks
@@ -196,9 +217,21 @@ class PhysicsObject {
             return;
         }
 
-        // Chase behavior: run towards the ball (don't jump, just run!)
+        // Chase behavior: run towards the ball (drop through footer/platform if ball is below)
         if (this.isGrounded) {
             this.isChasingBall = true;
+
+            const viewportBottom = window.scrollY + window.innerHeight;
+            const canDropDown = this.y + this.height < viewportBottom - 2;
+            if (canDropDown && ((this.isOnFooter && dy > 28) || (Math.abs(dx) < 32 && dy > 45))) {
+                this.dropThroughTimer = 0.35;
+                this.y += 4;
+                this.vy = 2.5;
+                this.isGrounded = false;
+                this.isOnFooter = false;
+                return;
+            }
+
             const chaseSpeed = 2.0;
             if (Math.abs(dx) > 5) {
                 this.vx += (dx > 0 ? chaseSpeed : -chaseSpeed) * 0.15 * this._dt;
@@ -305,8 +338,10 @@ class PhysicsObject {
         this.isChasingBall = false;
         this.soccerKickCount++;
 
-        // Kick direction: towards center of screen, or random
-        const kickDir = dx > 0 ? 1 : -1;
+        // Aim kick towards the active mini soccer goal if enabled
+        const kickDir = (ENABLE_SOCCER_GOAL && this.goalSide)
+            ? (this.goalSide === 'right' ? 1 : -1)
+            : (dx > 0 ? 1 : -1);
         const kickPower = 5 + Math.random() * 4; // 5~9
         const kickUp = -2 - Math.random() * 3;   // slight upward arc
 
@@ -391,6 +426,7 @@ class PhysicsObject {
 
     checkCollisions() {
         this.isGrounded = false;
+        this.isOnFooter = false;
         this.isHanging = false;
 
         const docWidth = document.documentElement.clientWidth;
@@ -402,31 +438,37 @@ class PhysicsObject {
             this.vx *= -this.bounce;
         }
 
-        const cards = Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project'));
-        const borderRadius = 24;
+        const cards = this.dropThroughTimer > 0
+            ? []
+            : Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project, footer, .footer'));
         const petCenterX = this.x + this.width / 2;
         
         let bestGroundY = Infinity;
         let groundSlopeForce = 0;
+        let bestGroundIsFooter = false;
 
         for (let card of cards) {
             const rect = card.getBoundingClientRect();
             const cardTop = rect.top + window.scrollY;
             const cardLeft = rect.left + window.scrollX;
             const cardRight = cardLeft + rect.width;
+            const isFooter = card.matches('footer, .footer');
+            const borderRadius = isFooter ? 0 : 24;
 
             // Use pet's center to determine grounding. 
             // This prevents sticking in gaps between rounded corners of adjacent cards.
             if (petCenterX >= cardLeft && petCenterX <= cardRight) {
                 let effectiveTop = cardTop;
 
-                // Corner logic
-                if (petCenterX < cardLeft + borderRadius) {
-                    const dx = (cardLeft + borderRadius) - petCenterX;
-                    effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
-                } else if (petCenterX > cardRight - borderRadius) {
-                    const dx = petCenterX - (cardRight - borderRadius);
-                    effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
+                // Corner logic (skip for flat full-width footer)
+                if (borderRadius > 0) {
+                    if (petCenterX < cardLeft + borderRadius) {
+                        const dx = (cardLeft + borderRadius) - petCenterX;
+                        effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
+                    } else if (petCenterX > cardRight - borderRadius) {
+                        const dx = petCenterX - (cardRight - borderRadius);
+                        effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
+                    }
                 }
 
                 if (this.y + this.height >= effectiveTop &&
@@ -435,6 +477,7 @@ class PhysicsObject {
                     
                     if (effectiveTop < bestGroundY) {
                         bestGroundY = effectiveTop;
+                        bestGroundIsFooter = isFooter;
                         // Apply slope push if on rounded corner
                         if (effectiveTop > cardTop) {
                             const side = (petCenterX < cardLeft + borderRadius) ? -1 : 1;
@@ -447,10 +490,15 @@ class PhysicsObject {
                 }
             }
 
-            // Hanging logic (Side edges)
+            if (isFooter) continue;
+
+            // Hanging / Wall-slide logic (Side edges)
             const edgeThreshold = 12;
-            const hangDepth = 40;
-            if (this.y > cardTop && this.y < cardTop + hangDepth && !this.isGrounded) {
+            const cardBottom = cardTop + rect.height;
+            const inWallRange = (ENABLE_WALL_JUMP && this.isWasdActive)
+                ? (this.y + this.height > cardTop + 8 && this.y < cardBottom - 4)
+                : (this.y > cardTop && this.y < cardTop + 40);
+            if (this.wallJumpLockTimer <= 0 && inWallRange && !this.isGrounded) {
                 if (Math.abs((this.x + this.width) - cardLeft) < edgeThreshold) {
                     this.x = cardLeft - this.width + 2;
                     this.isHanging = true;
@@ -463,10 +511,31 @@ class PhysicsObject {
             }
         }
 
+        if (ENABLE_WALL_JUMP) {
+            // Viewport left/right wall-slide when airborne & pressing into the edge
+            if (this.wallJumpLockTimer <= 0 && !this.isGrounded && this.isWasdActive && this.wasdKeys) {
+                if (this.x <= 1 && this.wasdKeys.a) {
+                    this.x = 0;
+                    this.isHanging = true;
+                    this.hangSide = 1;
+                } else if (this.x + this.width >= docWidth - 1 && this.wasdKeys.d) {
+                    this.x = docWidth - this.width;
+                    this.isHanging = true;
+                    this.hangSide = -1;
+                }
+            }
+
+            // Gentle wall-slide friction while clinging to a wall
+            if (this.isHanging && !this.isGrounded && this.vy > 1.8) {
+                this.vy = 1.8;
+            }
+        }
+
         if (this.isGrounded) {
             this.y = bestGroundY - this.height;
             this.vy = 0;
             this.vx += groundSlopeForce * this._dt;
+            this.isOnFooter = bestGroundIsFooter;
         }
 
         const viewportBottom = window.scrollY + window.innerHeight;
@@ -475,12 +544,20 @@ class PhysicsObject {
             this.vy *= -this.bounce;
             if (Math.abs(this.vy) < 1) this.vy = 0;
             this.isGrounded = true;
+            this.isOnFooter = false;
         }
     }
 
     applyPosition() {
         this.el.style.left = `${this.x}px`;
         this.el.style.top = `${this.y}px`;
+        if (this.bubbleEl) {
+            const docWidth = document.documentElement.clientWidth;
+            const bubbleX = Math.max(36, Math.min(docWidth - 36, this.x + this.width / 2));
+            const bubbleY = this.y - 7;
+            this.bubbleEl.style.left = `${bubbleX}px`;
+            this.bubbleEl.style.top = `${bubbleY}px`;
+        }
     }
 }
 
@@ -514,13 +591,450 @@ class PixelPet extends PhysicsObject {
         this.soccerMaxKicks = 0;
         this.soccerKickCooldown = 0;
         this.soccerKicking = false;
+        this.isPC = window.matchMedia
+            ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
+            : !('ontouchstart' in window);
+        this.wasdKeys = { w: false, a: false, s: false, d: false };
+        this.wasdJumpPressed = false;
+        this.airJumpsLeft = 1;
+        this.doubleJumpAnimTimer = 0;
+        this.lastFaceDir = 1;
+        this._lastTapTime = { a: 0, d: 0 };
+        this.dashTimer = 0;
+        this.dashDir = 0;
+        this.dashCooldown = 0;
+        this._dashGhostAccum = 0;
+        this._doubleJumpGhostAccum = 0;
+        this._zzzTimer = 0;
+        this.bubbleEl = null;
+        this.bubbleKeyEls = {};
+        this._bubbleHidden = false;
+        this.goalEl = null;
+        this.goalScoreEl = null;
+        this.goalBannerEl = null;
+        this.goalSide = 'right';
+        this.goalScore = 0;
+        this.goalCooldown = 0;
+        this._goalVisible = false;
+        this._goalSwitchTimer = null;
+        this.soccerGoalEnabled = ENABLE_SOCCER_GOAL;
+        window.__pixelPet = this;
         this.init();
     }
 
     init() {
+        this.initWasdControls();
+        this.initSoccerGoal();
         this.tick();
         this.decideAction();
         this.initMobileTilt();
+    }
+
+    initWasdControls() {
+        if (!this.isPC) return;
+
+        // Create compact WASD speech bubble above the bear
+        const bubble = document.createElement('div');
+        bubble.className = 'pixel-pet-bubble';
+        bubble.setAttribute('aria-hidden', 'true');
+        bubble.innerHTML = `
+            <div class="pixel-pet-bubble__body">
+                <div class="pixel-pet-bubble__row">
+                    <span class="pixel-pet-bubble__key" data-key="w">W</span>
+                </div>
+                <div class="pixel-pet-bubble__row">
+                    <span class="pixel-pet-bubble__key" data-key="a">A</span>
+                    <span class="pixel-pet-bubble__key" data-key="s">S</span>
+                    <span class="pixel-pet-bubble__key" data-key="d">D</span>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(bubble);
+        this.bubbleEl = bubble;
+        ['w', 'a', 's', 'd'].forEach(k => {
+            this.bubbleKeyEls[k] = bubble.querySelector(`[data-key="${k}"]`);
+        });
+
+        const codeToKey = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' };
+
+        const isEditableTarget = (target) => {
+            if (!target) return false;
+            const tag = target.tagName;
+            return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+            const k = codeToKey[e.code];
+            if (!k) return;
+            if (k === 'w' && !this.wasdKeys.w) {
+                this.wasdJumpPressed = true;
+            }
+            // Double-tap A/D to Dash
+            if ((k === 'a' || k === 'd') && !this.wasdKeys[k] && this.isMouseInsideWindow()) {
+                const now = performance.now();
+                if (now - this._lastTapTime[k] < 260 && this.dashCooldown <= 0) {
+                    this.dashDir = k === 'd' ? 1 : -1;
+                    this.dashTimer = 0.16;
+                    this.dashCooldown = 0.45;
+                    this._dashGhostAccum = 0;
+                    this.isHangingSubtitle = false;
+                    this.isHanging = false;
+                    this.vx = this.dashDir * 11.5;
+                    if (!this.isGrounded) {
+                        this.vy = Math.min(this.vy, -1);
+                    }
+                    this.spawnDashGhost(this.dashDir);
+                    this._lastTapTime[k] = 0;
+                } else {
+                    this._lastTapTime[k] = now;
+                }
+            }
+            this.wasdKeys[k] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = codeToKey[e.code];
+            if (!k) return;
+            this.wasdKeys[k] = false;
+        });
+
+        window.addEventListener('blur', () => {
+            this.wasdKeys.w = false;
+            this.wasdKeys.a = false;
+            this.wasdKeys.s = false;
+            this.wasdKeys.d = false;
+            this.wasdJumpPressed = false;
+        });
+    }
+
+    isMouseInsideWindow() {
+        const ball = window.__cursorBall;
+        return !(ball && ball.isFalling);
+    }
+
+    updateWasdState() {
+        if (!this.isPC) return;
+
+        this.updateSoccerGoal();
+
+        if (this.doubleJumpAnimTimer > 0) {
+            this.doubleJumpAnimTimer = Math.max(0, this.doubleJumpAnimTimer - this._dtSec);
+            if (!this.isGrounded) {
+                this._doubleJumpGhostAccum += this._dtSec;
+                if (this._doubleJumpGhostAccum >= 0.065) {
+                    this._doubleJumpGhostAccum = 0;
+                    this.spawnDashGhost(this.lastFaceDir, '0 -64px');
+                }
+            }
+        }
+        if (this.dashTimer > 0) {
+            this.dashTimer = Math.max(0, this.dashTimer - this._dtSec);
+        }
+        if (this.dashCooldown > 0) {
+            this.dashCooldown = Math.max(0, this.dashCooldown - this._dtSec);
+        }
+
+        if (this.isGrounded || this.isHanging || this.isHangingSubtitle) {
+            this.airJumpsLeft = 1;
+            this.doubleJumpAnimTimer = 0;
+        }
+
+        const canControl = this.isMouseInsideWindow();
+
+        // Sync bubble visibility (hide when mouse leaves window & ball is falling)
+        if (this.bubbleEl) {
+            const shouldHide = !canControl;
+            if (shouldHide !== this._bubbleHidden) {
+                this._bubbleHidden = shouldHide;
+                this.bubbleEl.classList.toggle('pixel-pet-bubble--hidden', shouldHide);
+            }
+        }
+
+        if (!canControl) {
+            this.isWasdActive = false;
+            this.wasdJumpPressed = false;
+            ['w', 'a', 's', 'd'].forEach(k => {
+                if (this.bubbleKeyEls[k]) {
+                    this.bubbleKeyEls[k].classList.remove('pixel-pet-bubble__key--active');
+                }
+            });
+            return;
+        }
+
+        const { w, a, s, d } = this.wasdKeys;
+        this.isWasdActive = w || a || s || d || this.wasdJumpPressed;
+
+        // Highlight pressed keys inside the speech bubble
+        ['w', 'a', 's', 'd'].forEach(k => {
+            if (this.bubbleKeyEls[k]) {
+                this.bubbleKeyEls[k].classList.toggle('pixel-pet-bubble__key--active', this.wasdKeys[k]);
+            }
+        });
+
+        // Allow immediate detach from subtitle when pressing WASD
+        if (this.isHangingSubtitle && this.isWasdActive) {
+            this.isHangingSubtitle = false;
+            if (w || this.wasdJumpPressed) {
+                this.vy = -10;
+                this.airJumpsLeft = 1;
+                this.wasdJumpPressed = false;
+            } else if (s) {
+                this.vy = 2;
+            }
+        }
+    }
+
+    applyWasdControls() {
+        // Active Dash burst & afterimage trail
+        if (this.dashTimer > 0) {
+            this.vx = this.dashDir * 11.5;
+            if (!this.isGrounded) {
+                this.vy *= Math.pow(0.82, this._dt);
+            }
+            this._dashGhostAccum += this._dtSec;
+            if (this._dashGhostAccum >= 0.038) {
+                this._dashGhostAccum = 0;
+                this.spawnDashGhost(this.dashDir);
+            }
+            return;
+        }
+
+        if (!this.isWasdActive) return;
+
+        const dt = this._dt;
+        const { w, a, s, d } = this.wasdKeys;
+
+        // Horizontal movement
+        const accel = this.isGrounded ? 0.9 : 0.55;
+        const maxSpeed = 5.2;
+        if (a && !d) {
+            this.vx = Math.max(-maxSpeed, this.vx - accel * dt);
+        } else if (d && !a) {
+            this.vx = Math.min(maxSpeed, this.vx + accel * dt);
+        }
+
+        // Jump, Wall Jump (optional) & Double Jump
+        if (this.wasdJumpPressed || (w && (this.isGrounded || (!ENABLE_WALL_JUMP && this.isHanging)))) {
+            if (ENABLE_WALL_JUMP && this.isHanging && !this.isGrounded) {
+                // Wall Jump: kick off in the opposite direction of the wall
+                const kickDir = this.hangSide || 1;
+                this.vx = kickDir * 7.8;
+                this.vy = -12.5;
+                this.x += kickDir * 4;
+                this.isHanging = false;
+                this.isGrounded = false;
+                this.airJumpsLeft = 1;
+                this.wallJumpLockTimer = 0.14;
+                this.spawnDashGhost(kickDir);
+            } else if (this.isGrounded || (!ENABLE_WALL_JUMP && this.isHanging)) {
+                this.vy = -12.5;
+                this.isGrounded = false;
+                this.isHanging = false;
+                this.airJumpsLeft = 1;
+            } else if (this.wasdJumpPressed && this.airJumpsLeft > 0) {
+                this.vy = -11.5;
+                this.airJumpsLeft--;
+                this.doubleJumpAnimTimer = 0.35;
+                this._doubleJumpGhostAccum = 0;
+                this.spawnDashGhost(this.lastFaceDir, '0 -64px');
+            }
+            this.wasdJumpPressed = false;
+        }
+
+        // Drop through card platform or fast-fall
+        if (s) {
+            if (this.isGrounded) {
+                const viewportBottom = window.scrollY + window.innerHeight;
+                if (this.y + this.height < viewportBottom - 2) {
+                    this.dropThroughTimer = 0.24;
+                    this.y += 4;
+                    this.vy = Math.max(this.vy, 2);
+                    this.isGrounded = false;
+                }
+            } else {
+                this.vy = Math.min(16, this.vy + 0.7 * dt);
+            }
+        }
+    }
+
+    spawnDashGhost(dir, bgPos = '-64px -32px') {
+        const ghost = document.createElement('div');
+        ghost.className = 'pixel-pet-ghost';
+        ghost.style.left = `${this.x}px`;
+        ghost.style.top = `${this.y}px`;
+        ghost.style.backgroundPosition = bgPos;
+        ghost.style.transform = `scaleX(${dir || this.lastFaceDir || 1})`;
+        document.body.appendChild(ghost);
+        setTimeout(() => ghost.remove(), 300);
+    }
+
+    isLateNight() {
+        const hour = new Date().getHours();
+        return hour >= 1 && hour < 5;
+    }
+
+    updateSleepyReaction() {
+        if (!this.isLateNight() || !this.isGrounded || this.isWasdActive || this.isChasingBall || Math.abs(this.vx) >= 0.3) {
+            this._zzzTimer = 0;
+            return;
+        }
+        this._zzzTimer += this._dtSec;
+        if (this._zzzTimer >= 2.4) {
+            this._zzzTimer = 0;
+            this.spawnZzz();
+        }
+    }
+
+    spawnZzz() {
+        const z = document.createElement('span');
+        z.className = 'pixel-pet-zzz';
+        z.textContent = Math.random() > 0.4 ? 'Zzz' : 'z';
+        z.style.left = `${this.x + this.width * 0.7}px`;
+        z.style.top = `${this.y - 4}px`;
+        document.body.appendChild(z);
+        setTimeout(() => z.remove(), 1850);
+    }
+
+    initSoccerGoal() {
+        if (!ENABLE_SOCCER_GOAL || !this.isPC) return;
+
+        const goal = document.createElement('div');
+        goal.className = 'pixel-pet-goal pixel-pet-goal--right pixel-pet-goal--hidden';
+        goal.setAttribute('aria-hidden', 'true');
+        goal.innerHTML = `
+            <div class="pixel-pet-goal__banner">⚽ GOAL!</div>
+            <div class="pixel-pet-goal__score">⚽ 0</div>
+            <div class="pixel-pet-goal__frame"></div>
+        `;
+        document.body.appendChild(goal);
+
+        this.goalEl = goal;
+        this.goalScoreEl = goal.querySelector('.pixel-pet-goal__score');
+        this.goalBannerEl = goal.querySelector('.pixel-pet-goal__banner');
+    }
+
+    setGoalSide(side, instant = false) {
+        this.goalSide = side;
+        if (!this.goalEl) return;
+        if (instant) {
+            this.goalEl.classList.add('pixel-pet-goal--no-transition');
+        }
+        this.goalEl.classList.toggle('pixel-pet-goal--right', side === 'right');
+        this.goalEl.classList.toggle('pixel-pet-goal--left', side === 'left');
+        if (instant) {
+            void this.goalEl.offsetWidth;
+            this.goalEl.classList.remove('pixel-pet-goal--no-transition');
+        }
+    }
+
+    updateSoccerGoal() {
+        if (!ENABLE_SOCCER_GOAL || !this.goalEl) return;
+
+        if (this.goalCooldown > 0) {
+            this.goalCooldown = Math.max(0, this.goalCooldown - this._dtSec);
+        }
+
+        const ball = window.__cursorBall;
+        const shouldShow = Boolean(ball && ball.isFalling);
+
+        if (shouldShow !== this._goalVisible) {
+            this._goalVisible = shouldShow;
+            clearTimeout(this._goalSwitchTimer);
+            if (shouldShow && ball) {
+                // Place goal off-screen on the target side first, then animate slide-in
+                const nextSide = ball.x < window.innerWidth / 2 ? 'right' : 'left';
+                this.setGoalSide(nextSide, true);
+                this.goalEl.classList.remove('pixel-pet-goal--hidden');
+            } else {
+                this.goalEl.classList.add('pixel-pet-goal--hidden');
+            }
+        }
+
+        if (!shouldShow || this.goalCooldown > 0) return;
+
+        const goalWidth = 40;
+        const goalTop = window.innerHeight - 70;
+        const inVerticalRange = ball.y + ball.radius >= goalTop;
+        const scoredRight = this.goalSide === 'right' && (ball.x + ball.radius >= window.innerWidth - goalWidth);
+        const scoredLeft = this.goalSide === 'left' && (ball.x - ball.radius <= goalWidth);
+
+        if (inVerticalRange && (scoredRight || scoredLeft)) {
+            this.triggerGoalScored(ball);
+        }
+    }
+
+    triggerGoalScored(ball) {
+        this.goalScore++;
+        this.goalCooldown = 1.8;
+
+        if (this.goalScoreEl) {
+            this.goalScoreEl.textContent = `⚽ ${this.goalScore}`;
+            this.goalScoreEl.classList.add('pixel-pet-goal__score--visible');
+        }
+
+        if (this.goalEl) {
+            this.goalEl.classList.remove('pixel-pet-goal--scored');
+            void this.goalEl.offsetWidth;
+            this.goalEl.classList.add('pixel-pet-goal--scored');
+        }
+
+        if (this.goalBannerEl) {
+            this.goalBannerEl.classList.add('pixel-pet-goal__banner--show');
+            setTimeout(() => {
+                if (this.goalBannerEl) {
+                    this.goalBannerEl.classList.remove('pixel-pet-goal__banner--show');
+                }
+            }, 1200);
+        }
+
+        // Pop confetti around the goal
+        this.spawnGoalConfetti();
+
+        // Bounce ball back into play
+        const bounceDir = this.goalSide === 'right' ? -1 : 1;
+        ball.applyImpulse(bounceDir * 7, -5.5);
+
+        // Bear celebrates with a happy hop if grounded
+        if (this.isGrounded) {
+            this.vy = -8;
+            this.isGrounded = false;
+        }
+
+        // Slide out, switch to opposite side off-screen, then slide back in
+        clearTimeout(this._goalSwitchTimer);
+        this._goalSwitchTimer = setTimeout(() => {
+            if (!this._goalVisible || !this.goalEl) return;
+            this.goalEl.classList.add('pixel-pet-goal--hidden');
+            this._goalSwitchTimer = setTimeout(() => {
+                if (!this._goalVisible || !this.goalEl) return;
+                this.setGoalSide(this.goalSide === 'right' ? 'left' : 'right', true);
+                this.goalEl.classList.remove('pixel-pet-goal--hidden');
+            }, 300);
+        }, 1250);
+    }
+
+    spawnGoalConfetti() {
+        const colors = ['#00e5a0', '#3b82f6', '#ffe082', '#ff8fb1', '#ffffff'];
+        const originX = this.goalSide === 'right' ? window.innerWidth - 24 : 24;
+        const originY = window.innerHeight - 54;
+
+        for (let i = 0; i < 8; i++) {
+            const dot = document.createElement('span');
+            dot.className = 'pixel-pet-goal__confetti';
+            const dir = this.goalSide === 'right' ? -1 : 1;
+            const tx = dir * (18 + Math.random() * 56);
+            const ty = -(24 + Math.random() * 54);
+            const rot = Math.round((Math.random() - 0.5) * 360);
+            dot.style.left = `${originX}px`;
+            dot.style.top = `${originY}px`;
+            dot.style.background = colors[i % colors.length];
+            dot.style.setProperty('--tx', `${tx}px`);
+            dot.style.setProperty('--ty', `${ty}px`);
+            dot.style.setProperty('--rot', `${rot}deg`);
+            document.body.appendChild(dot);
+            setTimeout(() => dot.remove(), 800);
+        }
     }
 
     initMobileTilt() {
@@ -567,10 +1081,23 @@ class PixelPet extends PhysicsObject {
 
     decideAction() {
         setInterval(() => {
-            if (!this.isGrounded || this.isHanging || this.isHangingSubtitle || this.isRidingBall || this.isChasingBall) return;
+            if (!this.isGrounded || this.isHanging || this.isHangingSubtitle || this.isRidingBall || this.isChasingBall || this.isWasdActive) return;
 
             const chance = Math.random();
             if (chance > 0.3) { // 70% chance to do something
+                // When standing on footer, occasionally choose to drop down below it
+                if (this.isOnFooter && chance < 0.55) {
+                    const viewportBottom = window.scrollY + window.innerHeight;
+                    if (this.y + this.height < viewportBottom - 2) {
+                        this.dropThroughTimer = 0.24;
+                        this.y += 4;
+                        this.vy = 2;
+                        this.isGrounded = false;
+                        this.isOnFooter = false;
+                        return;
+                    }
+                }
+
                 const allCards = Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project'));
 
                 // ~15% chance: Jump to subtitle
@@ -654,10 +1181,21 @@ class PixelPet extends PhysicsObject {
     updateAnimations() {
         this.el.classList.remove(
             'pixel-pet--idle', 'pixel-pet--walking', 'pixel-pet--jumping',
-            'pixel-pet--falling', 'pixel-pet--hanging-subtitle', 'pixel-pet--chasing',
+            'pixel-pet--falling', 'pixel-pet--double-jump', 'pixel-pet--dashing', 'pixel-pet--hanging-subtitle', 'pixel-pet--chasing',
             'pixel-pet--riding-balance', 'pixel-pet--riding-wave', 'pixel-pet--riding-spin', 'pixel-pet--riding-kick',
             'pixel-pet--riding-ball-walk', 'pixel-pet--soccer-kick'
         );
+
+        if (Math.abs(this.vx) > 0.1) {
+            this.lastFaceDir = this.vx > 0 ? 1 : -1;
+        }
+
+        if (this.dashTimer > 0) {
+            this.el.classList.add('pixel-pet--dashing');
+            this.el.style.setProperty('--face-dir', this.dashDir || this.lastFaceDir);
+            this.el.style.transform = '';
+            return;
+        }
 
         if (this.isHangingSubtitle) {
             this.el.classList.add('pixel-pet--hanging-subtitle');
@@ -674,6 +1212,12 @@ class PixelPet extends PhysicsObject {
         }
 
         if (!this.isGrounded) {
+            if (this.doubleJumpAnimTimer > 0) {
+                this.el.classList.add('pixel-pet--double-jump');
+                this.el.style.setProperty('--face-dir', this.lastFaceDir);
+                this.el.style.transform = '';
+                return;
+            }
             if (this.vy < 0) this.el.classList.add('pixel-pet--jumping');
             else this.el.classList.add('pixel-pet--falling');
         } else if (this.soccerKicking) {

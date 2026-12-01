@@ -203,6 +203,8 @@
 
     // Hover states (Event Delegation for improved reliability across all pages)
     const interactiveSelector = 'a, button, [role="button"], .nav__link, .stat-item, .project-card--linked, .project-cta__btn, .video-trigger__icon, .gallery-badge';
+    let themeHoverTimers = [];
+    let isThemeWarningActive = false;
     
     document.addEventListener('mouseover', (e) => {
       const el = e.target.closest(interactiveSelector);
@@ -210,10 +212,16 @@
         follower.classList.add('is-hovering');
         cursor.classList.add('is-hovering');
         
-        // Special label for theme toggle in dark mode
-        if (el.classList.contains('theme-toggle') && !document.body.classList.contains('light-mode')) {
-          cursorLabel.textContent = '🕶️ 눈뽕 주의!';
-          cursorLabel.classList.add('is-visible');
+        // Special label & hover-overload sequence for theme toggle
+        if (el.classList.contains('theme-toggle')) {
+          const enteredFromOutside = !e.relatedTarget || !e.relatedTarget.closest('.theme-toggle');
+          if (!document.body.classList.contains('light-mode') && !isThemeWarningActive) {
+            cursorLabel.textContent = '🕶️ 눈뽕 주의!';
+            cursorLabel.classList.add('is-visible');
+          }
+          if (enteredFromOutside && !isBlackoutActive) {
+            startThemeHoverSequence(el);
+          }
         }
       }
     });
@@ -223,18 +231,228 @@
       if (el) {
         follower.classList.remove('is-hovering');
         cursor.classList.remove('is-hovering');
-        cursorLabel.classList.remove('is-visible');
+        if (el.classList.contains('theme-toggle')) {
+          const leftCompletely = !e.relatedTarget || !e.relatedTarget.closest('.theme-toggle');
+          if (leftCompletely) {
+            clearThemeHover();
+            cursorLabel.classList.remove('is-visible');
+          }
+        } else if (!isThemeWarningActive) {
+          cursorLabel.classList.remove('is-visible');
+        }
       }
     });
 
-    // Special click handler for theme toggle to clear labels
+    // Long-press (2s+) overvoltage & circuit breaker Easter egg on theme toggle
+    let isBlackoutActive = false;
+
+    function playBreakerSfx(type) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        if (type === 'trip') {
+          // Electric spark crackle (filtered noise burst)
+          const bufLen = Math.floor(ctx.sampleRate * 0.14);
+          const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.35));
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1800, now);
+          const nGain = ctx.createGain();
+          nGain.gain.setValueAtTime(0.22, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          noise.connect(filter).connect(nGain).connect(ctx.destination);
+          noise.start(now);
+
+          // Power-down pitch drop hum
+          const osc = ctx.createOscillator();
+          const oGain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.42);
+          oGain.gain.setValueAtTime(0.11, now);
+          oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(oGain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        } else if (type === 'restore') {
+          // Crisp relay click + power-up sweep
+          const osc = ctx.createOscillator();
+          const oGain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(560, now + 0.16);
+          oGain.gain.setValueAtTime(0.12, now);
+          oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(oGain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.22);
+        }
+
+        setTimeout(() => ctx.close().catch(() => {}), 700);
+      } catch (_) {}
+    }
+
+    function spawnBreakerSparks(originEl) {
+      const rect = originEl.getBoundingClientRect();
+      const ox = rect.left + rect.width / 2;
+      const oy = rect.top + rect.height / 2;
+
+      for (let i = 0; i < 14; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'breaker-spark';
+        spark.style.left = `${ox}px`;
+        spark.style.top = `${oy}px`;
+        document.body.appendChild(spark);
+
+        const angle = (Math.PI * 2 * i) / 14 + (Math.random() - 0.5) * 0.35;
+        const dist = 42 + Math.random() * 88;
+        const dx = Math.cos(angle) * dist;
+        const dy = Math.sin(angle) * dist + 28;
+        const deg = (angle * 180) / Math.PI + 90;
+
+        spark.animate([
+          { transform: `translate(-50%, -50%) rotate(${deg}deg) scaleY(1.2)`, opacity: 1 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${deg}deg) scaleY(0.25)`, opacity: 0 }
+        ], {
+          duration: 380 + Math.random() * 200,
+          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          fill: 'forwards'
+        }).onfinish = () => spark.remove();
+      }
+    }
+
+    function triggerBreakerBlackout(originEl) {
+      if (isBlackoutActive) return;
+      isBlackoutActive = true;
+      clearThemeHover();
+      cursorLabel.classList.remove('is-visible');
+
+      playBreakerSfx('trip');
+      spawnBreakerSparks(originEl);
+
+      // 1. CRT horizontal collapse flash (Web Animations API)
+      const crtFlash = document.createElement('div');
+      crtFlash.className = 'breaker-crt-flash';
+      document.body.appendChild(crtFlash);
+      crtFlash.animate([
+        { opacity: 0.92, transform: 'scaleY(1) scaleX(1)' },
+        { opacity: 0.95, transform: 'scaleY(0.008) scaleX(1)', offset: 0.45 },
+        { opacity: 0, transform: 'scaleY(0.004) scaleX(0.05)' }
+      ], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' })
+        .onfinish = () => crtFlash.remove();
+
+      // 2. Interactive Flashlight Blackout Overlay + Breaker HUD
+      const overlay = document.createElement('div');
+      overlay.className = 'breaker-blackout';
+      overlay.style.setProperty('--fx', `${mouseX || window.innerWidth / 2}px`);
+      overlay.style.setProperty('--fy', `${mouseY || window.innerHeight / 2}px`);
+      overlay.innerHTML = `
+        <div class="breaker-hud">
+          <div class="breaker-hud__status"><span class="breaker-hud__led"></span>ERR_OVERVOLTAGE :: BREAKER TRIPPED</div>
+          <div class="breaker-hud__title">차단기가 내려갔습니다</div>
+          <div class="breaker-hud__sub" id="breaker-countdown">마우스로 손전등을 비춰보세요 · 6초 후 자동 복구</div>
+          <button type="button" class="breaker-hud__btn">⚡ 차단기 올리기</button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, fill: 'forwards' });
+
+      const onMove = (ev) => {
+        overlay.style.setProperty('--fx', `${ev.clientX}px`);
+        overlay.style.setProperty('--fy', `${ev.clientY}px`);
+      };
+      window.addEventListener('pointermove', onMove, { passive: true });
+
+      let remaining = 6;
+      const countdownEl = overlay.querySelector('#breaker-countdown');
+      const countdownInterval = setInterval(() => {
+        remaining--;
+        if (countdownEl && remaining > 0) {
+          countdownEl.textContent = `마우스로 손전등을 비춰보세요 · ${remaining}초 후 자동 복구`;
+        }
+        if (remaining <= 0) restorePower();
+      }, 1000);
+
+      let restored = false;
+      function restorePower() {
+        if (restored) return;
+        restored = true;
+        clearInterval(countdownInterval);
+        window.removeEventListener('pointermove', onMove);
+        playBreakerSfx('restore');
+
+        // Fluorescent / LED power-on flicker recovery
+        overlay.animate([
+          { opacity: 1 },
+          { opacity: 0.18, offset: 0.18 },
+          { opacity: 0.82, offset: 0.34 },
+          { opacity: 0.06, offset: 0.56 },
+          { opacity: 0.45, offset: 0.72 },
+          { opacity: 0 }
+        ], { duration: 480, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+          overlay.remove();
+          isBlackoutActive = false;
+        };
+      }
+
+      const resetBtn = overlay.querySelector('.breaker-hud__btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', restorePower, { once: true });
+      }
+    }
+
+    function clearThemeHover() {
+      themeHoverTimers.forEach(clearTimeout);
+      themeHoverTimers = [];
+      isThemeWarningActive = false;
+    }
+
+    function triggerThemeHoverStage(el, msg, shakePx) {
+      isThemeWarningActive = true;
+      cursorLabel.textContent = msg;
+      cursorLabel.classList.add('is-visible');
+
+      if (el.animate) {
+        el.animate([
+          { transform: 'translateX(0)' },
+          { transform: `translateX(-${shakePx}px) rotate(-8deg)` },
+          { transform: `translateX(${shakePx}px) rotate(8deg)` },
+          { transform: `translateX(-${shakePx - 1}px) rotate(-4deg)` },
+          { transform: 'translateX(0)' }
+        ], { duration: 240, easing: 'ease-out' });
+      }
+    }
+
+    function startThemeHoverSequence(el) {
+      clearThemeHover();
+      themeHoverTimers.push(
+        setTimeout(() => triggerThemeHoverStage(el, '⚡ 과전압!', 3), 1000),
+        setTimeout(() => triggerThemeHoverStage(el, '🔥 쇼트 직전...', 4), 1500),
+        setTimeout(() => {
+          triggerThemeHoverStage(el, '💥 차단기 떨어짐!', 5);
+          triggerBreakerBlackout(el);
+        }, 2000)
+      );
+    }
+
+    // Special click handler for theme toggle to clear labels & reset hover timers
     document.addEventListener('click', (e) => {
       const el = e.target.closest('.theme-toggle');
-      if (el) {
-        cursorLabel.classList.remove('is-visible');
-        follower.classList.remove('is-hovering');
-        cursor.classList.remove('is-hovering');
-      }
+      if (!el) return;
+      clearThemeHover();
+      cursorLabel.classList.remove('is-visible');
+      follower.classList.remove('is-hovering');
+      cursor.classList.remove('is-hovering');
     });
   }
 
@@ -350,6 +568,106 @@
     });
   }
 
+  // 6. Developer Console Easter Egg (F12 Greeting & Commands)
+  function initConsoleEasterEgg() {
+    if (window.__teddyConsoleGreeted) return;
+    window.__teddyConsoleGreeted = true;
+
+    const hour = new Date().getHours();
+    let timeGreeting = '☀️ 오늘도 즐거운 개발 되세요!';
+    if (hour >= 1 && hour < 5) {
+      timeGreeting = '🌙 새벽 코딩 중이신가요? 커피 한 잔 하세요 ☕';
+    } else if (hour >= 5 && hour < 9) {
+      timeGreeting = '🌅 이른 아침부터 부지런하시네요! 좋은 하루 되세요.';
+    } else if (hour >= 18 && hour < 22) {
+      timeGreeting = '🌆 저녁 시간 방문을 환영합니다!';
+    } else if (hour >= 22 || hour === 0) {
+      timeGreeting = '🌙 늦은 밤에도 방문해 주셔서 감사합니다!';
+    }
+
+    const bearArt = [
+      '  ʕ•ᴥ•ʔ  <T/> TeddyElectronics',
+      '  ─────────────────────────────'
+    ].join('\n');
+
+    console.log(
+      '%c' + bearArt + '\n' +
+      '%c[BOOT]%c Embedded System Engineer Portfolio v2.6\n' +
+      '%c[ OK ]%c STM32 · KiCad PCB · 3D Viewer ready\n' +
+      '%c[ OK ]%c PixelBear OS loaded (PC: WASD · Double Jump · Dash!)\n' +
+      '%c[TIME]%c ' + timeGreeting + '\n' +
+      '%c[TIP ]%c 마우스를 창 밖으로 보내면 커서 공이 떨어져 곰돌이가 공놀이를 시작합니다.\n' +
+      '%c[CMD ]%c 콘솔 명령어를 실행해 보세요 → %cteddy.help()',
+      'color:#00e5a0;font-weight:700;font-size:13px;font-family:monospace;',
+      'color:#3b82f6;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#00e5a0;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#00e5a0;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#f59e0b;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#a78bfa;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+      'color:#00e5a0;font-weight:700;font-family:monospace;background:rgba(0,229,160,0.12);padding:1px 5px;border-radius:4px;'
+    );
+
+    window.teddy = {
+      help() {
+        console.log(
+          '%c<T/> Teddy Console Commands\n' +
+          '%c  teddy.whoami()%c  — 엔지니어 프로필 보기\n' +
+          '%c  teddy.bear()  %c  — 메인 화면 곰돌이 점프 & 공중제비!\n' +
+          '%c  teddy.goal()  %c  — 미니 축구 현재 스코어 확인\n' +
+          '%c  teddy.theme() %c  — 다크/라이트 테마 전환',
+          'color:#00e5a0;font-weight:700;font-size:12px;font-family:monospace;',
+          'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+          'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+          'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
+          'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;'
+        );
+      },
+      whoami() {
+        console.log(
+          '%cTeddy Kim%c — Embedded System Engineer\n' +
+          '• Focus : STM32, KiCad PCB, On-Device AI, Home IoT\n' +
+          '• GitHub: https://github.com/KimTeddy',
+          'color:#00e5a0;font-weight:700;font-size:12px;',
+          'color:#d0d0e0;'
+        );
+      },
+      bear() {
+        const pet = window.__pixelPet;
+        if (!pet) {
+          console.log('%cʕ•ᴥ•ʔ 곰돌이는 메인 화면(index.html)에 있어요!', 'color:#f59e0b;font-family:monospace;');
+          return;
+        }
+        pet.isHangingSubtitle = false;
+        pet.isGrounded = false;
+        pet.vy = -13;
+        pet.vx = (Math.random() > 0.5 ? 1 : -1) * 4;
+        pet.doubleJumpAnimTimer = 0.45;
+        console.log('%cʕ•ᴥ•ʔ 곰돌이가 신나게 점프했어요! (PC에서는 WASD + 더블점프 가능)', 'color:#00e5a0;font-family:monospace;');
+      },
+      goal() {
+        const pet = window.__pixelPet;
+        if (!pet) {
+          console.log('%c⚽ 미니 축구는 메인 화면에서 마우스를 창 밖으로 보내면 시작됩니다!', 'color:#f59e0b;font-family:monospace;');
+          return;
+        }
+        if (!pet.soccerGoalEnabled) {
+          console.log('%c⚽ 미니 축구 골대가 현재 비활성화되어 있습니다. (pixel-pet.js: ENABLE_SOCCER_GOAL)', 'color:#8888a0;font-family:monospace;');
+          return;
+        }
+        console.log(`%c⚽ 현재 미니 축구 스코어: ${pet.goalScore}골 (마우스를 창 밖으로 보내 공을 차보세요!)`, 'color:#00e5a0;font-family:monospace;');
+      },
+      theme() {
+        const btn = document.querySelector('.theme-toggle');
+        if (btn) {
+          const nextMode = document.body.classList.contains('light-mode') ? 'Dark' : 'Light';
+          btn.click();
+          console.log(`%c🌗 테마를 ${nextMode} 모드로 전환했습니다.`, 'color:#38bdf8;font-family:monospace;');
+        }
+      }
+    };
+  }
+
   function init() {
     injectBackground();
     initMagneticElements();
@@ -357,6 +675,7 @@
     initCustomCursor();
     initCardTilt();
     initPageTransitions();
+    initConsoleEasterEgg();
   }
 
   if (document.readyState === 'loading') {

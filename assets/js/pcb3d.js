@@ -666,7 +666,8 @@
       position: fixed; top: 0; left: 0;
       width: 100vw; height: 100vh;
       z-index: 990;
-      pointer-events: none;
+      pointer-events: auto;
+      touch-action: none;
       opacity: 0;
       transition: opacity 0.5s ease;
       ${isMobile ? '' : 'backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);'}
@@ -709,10 +710,6 @@
     skipBtn.className = 'pcb-reveal-skip';
     skipBtn.textContent = 'SKIP →';
     skipBtn.setAttribute('aria-label', 'Skip animation');
-    skipBtn.addEventListener('click', () => {
-      revealRunning = false;
-      cleanupReveal(revealCanvas, revealRenderer);
-    });
     document.body.appendChild(skipBtn);
 
     // Set initial model rotation: standing upright like a card facing camera, slight backward lean
@@ -750,13 +747,131 @@
     revealScene.add(sweepLight);
 
     // Store references for the reveal tick
+    const REVEAL_GRACE_MS = 700;
     const revealState = {
       canvas: revealCanvas,
       renderer: revealRenderer,
-      baseZ: zDist
+      baseZ: zDist,
+      dismissing: false,
+      dismissStart: 0,
+      flingX: 0,
+      flingY: -0.85,
+      flingSpinDir: 1,
+      startPosX: 0,
+      startPosY: 0,
+      startRotX: 1.25,
+      startRotY: -0.15,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      scrollProgress: 0,
+      detachListeners: null
     };
     revealCanvas.__renderer = revealRenderer;
     revealCanvas.__state = revealState;
+
+    function triggerDismiss(flingX, flingY, spinDir) {
+      if (!revealRunning || revealState.dismissing) return;
+      revealState.dismissing = true;
+      revealState.dismissStart = performance.now();
+      revealState.flingX = flingX;
+      revealState.flingY = flingY;
+      revealState.flingSpinDir = spinDir || 1;
+      revealState.startPosX = revealModel ? revealModel.position.x : 0;
+      revealState.startPosY = revealModel ? revealModel.position.y : 0;
+      revealState.startRotX = revealModel ? revealModel.rotation.x : 1.25;
+      revealState.startRotY = revealModel ? revealModel.rotation.y : -0.15;
+    }
+
+    // Skip button triggers the same smooth fling-away dismissal immediately
+    skipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerDismiss(0, -0.9, 1);
+    });
+
+    // Interactive dismiss handlers (active after grace period so scroll inertia doesn't cancel reveal)
+    let scrollAccum = 0;
+    let dragActive = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    function canInteract() {
+      return revealRunning && !revealState.dismissing && (performance.now() - revealStartTime >= REVEAL_GRACE_MS);
+    }
+
+    const onKeyDown = (e) => {
+      if (!canInteract()) return;
+      if (e.key === 'Escape' || e.code === 'Space') {
+        e.preventDefault();
+        triggerDismiss(0, -0.9, 1);
+      }
+    };
+
+    const onWheel = (e) => {
+      if (!canInteract()) return;
+      scrollAccum += Math.abs(e.deltaY);
+      revealState.scrollProgress = Math.min(1, scrollAccum / 160);
+      if (scrollAccum >= 160) {
+        const dirY = e.deltaY >= 0 ? -0.95 : 0.95;
+        triggerDismiss(0, dirY, e.deltaY >= 0 ? 1 : -1);
+      }
+    };
+
+    const onPointerDown = (e) => {
+      if (e.target && e.target.closest && e.target.closest('.pcb-reveal-skip')) return;
+      if (!canInteract()) return;
+      dragActive = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+    };
+
+    const onPointerMove = (e) => {
+      if (!dragActive || revealState.dismissing) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      // Subtle tactile drag feedback on the 3D PCB
+      revealState.dragOffsetX = Math.max(-0.18, Math.min(0.18, dx / window.innerWidth * 0.45));
+      revealState.dragOffsetY = Math.max(-0.18, Math.min(0.18, -dy / window.innerHeight * 0.45));
+    };
+
+    const onPointerUp = (e) => {
+      if (!dragActive || revealState.dismissing) return;
+      dragActive = false;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist >= 55) {
+        // Swipe fling in the user's swipe direction!
+        const nx = dx / dist;
+        const ny = -dy / dist; // screen Y down -> 3D Y up
+        triggerDismiss(nx * 1.1, ny * 1.1, dx >= 0 ? 1 : -1);
+      } else {
+        // Simple click / tap anywhere -> dive smoothly into the 3D viewer below
+        triggerDismiss(0, -0.9, 1);
+      }
+    };
+
+    const onPointerCancel = () => {
+      dragActive = false;
+      revealState.dragOffsetX = 0;
+      revealState.dragOffsetY = 0;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('wheel', onWheel, { passive: true });
+    revealCanvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+
+    revealState.detachListeners = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+      revealCanvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
 
     revealStartTime = performance.now();
     revealTick(revealState);
@@ -766,6 +881,42 @@
     if (!revealRunning) return;
 
     const now = performance.now();
+
+    // ─── Interactive Dismiss / Fling-Away Animation ───
+    if (state.dismissing) {
+      const DISMISS_DURATION = 420;
+      const raw = Math.min((now - state.dismissStart) / DISMISS_DURATION, 1);
+      const fp = easeInOutCubic(raw);
+      const fallP = fp * fp;
+
+      state.canvas.style.transition = 'none';
+      state.canvas.style.opacity = String(1 - fp);
+
+      if (revealModel) {
+        revealModel.rotation.y = state.startRotY + fallP * Math.PI * 5 * state.flingSpinDir;
+        revealModel.rotation.x = state.startRotX + fallP * 0.65;
+        revealModel.position.x = state.startPosX + fallP * state.flingX;
+        revealModel.position.y = state.startPosY + fallP * state.flingY;
+        const s = Math.max(0.0001, pcbModel.scale.x * (1 - fallP));
+        revealModel.scale.setScalar(s);
+      }
+
+      if (revealAura) revealAura.material.opacity = 0.5 * (1 - fp);
+      if (sweepLight) sweepLight.intensity = 1.5 * (1 - fp);
+      if (skipBtn) skipBtn.style.opacity = String(1 - fp);
+      renderer.domElement.style.opacity = String(fp);
+
+      if (raw >= 1) {
+        revealRunning = false;
+        cleanupReveal(state.canvas, state.renderer);
+        return;
+      }
+
+      state.renderer.render(revealScene, revealCamera);
+      requestAnimationFrame(() => revealTick(state));
+      return;
+    }
+
     const t = now - revealStartTime;
 
     // ─── Phase 1: Appear (0 ~ 500ms) ───
@@ -800,12 +951,13 @@
       // Tiny Z wobble
       const swayZ = Math.cos(time * 1.0) * 0.02;
 
-      revealModel.rotation.x = 1.25 + swayX;
-      revealModel.rotation.y = -0.15 + swayY;
-      revealModel.rotation.z = 0.05 + swayZ;
+      revealModel.rotation.x = 1.25 + swayX - state.dragOffsetY * 1.4;
+      revealModel.rotation.y = -0.15 + swayY + state.dragOffsetX * 2.2;
+      revealModel.rotation.z = 0.05 + swayZ - state.dragOffsetX * 0.6;
 
-      // Subtle floating up/down
-      revealModel.position.y = Math.sin(time * 1.5) * 0.008;
+      // Subtle floating up/down + tactile drag & scroll-nudge offset
+      revealModel.position.x = state.dragOffsetX;
+      revealModel.position.y = Math.sin(time * 1.5) * 0.008 + state.dragOffsetY - state.scrollProgress * 0.05;
 
       // Sweep Light (holo effect moving across card)
       if (sweepLight) {
@@ -886,6 +1038,12 @@
   }
 
   function cleanupReveal(revealCanvas, revealRenderer) {
+    // Detach interactive dismiss listeners
+    if (revealCanvas && revealCanvas.__state && revealCanvas.__state.detachListeners) {
+      revealCanvas.__state.detachListeners();
+      revealCanvas.__state.detachListeners = null;
+    }
+
     // Clean up magic effects
     if (revealAura) {
       revealAura.geometry.dispose();

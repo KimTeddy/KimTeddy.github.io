@@ -584,3 +584,116 @@ body.light-mode .link-icons img.invert-light {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+
+/* ── Circuit Breaker Blackout Easter Egg ── */
+.breaker-spark {
+  position: fixed;
+  width: 3px;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, #ffffff, #ffe066, #00e5a0);
+  box-shadow: 0 0 10px #ffe066, 0 0 18px #00e5a0;
+  z-index: 9992;
+  pointer-events: none;
+}
+
+.breaker-crt-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 9991;
+  pointer-events: none;
+  background: #ffffff;
+  transform-origin: center center;
+}
+
+.breaker-blackout {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle 155px at var(--fx, 50%) var(--fy, 50%),
+    rgba(0, 229, 160, 0.06) 0%,
+    rgba(6, 6, 12, 0.48) 38%,
+    rgba(3, 3, 7, 0.965) 100%
+  );
+  backdrop-filter: contrast(1.06) brightness(0.75);
+  -webkit-backdrop-filter: contrast(1.06) brightness(0.75);
+  cursor: none;
+}
+
+.breaker-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 28px;
+  border-radius: 16px;
+  background: rgba(10, 10, 16, 0.88);
+  border: 1px solid rgba(255, 77, 94, 0.45);
+  box-shadow: 0 0 40px rgba(255, 77, 94, 0.16), 0 16px 40px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  text-align: center;
+  color: #f0f0f5;
+  user-select: none;
+}
+
+.breaker-hud__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ff5c6c;
+}
+
+.breaker-hud__led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d5e;
+  box-shadow: 0 0 10px #ff4d5e;
+  animation: breaker-led-blink 0.65s steps(2) infinite;
+}
+
+@keyframes breaker-led-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+
+.breaker-hud__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f5f5fa;
+}
+
+.breaker-hud__sub {
+  font-size: 11.5px;
+  color: #8888a0;
+}
+
+.breaker-hud__btn {
+  margin-top: 4px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 229, 160, 0.55);
+  background: rgba(0, 229, 160, 0.12);
+  color: #00e5a0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+.breaker-hud__btn:hover {
+  background: #00e5a0;
+  color: #0a0a0f;
+  box-shadow: 0 0 20px rgba(0, 229, 160, 0.5);
+  transform: translateY(-1px);
+}

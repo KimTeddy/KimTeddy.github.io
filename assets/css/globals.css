@@ -151,7 +151,7 @@ h1,h2,h3,h4,h5,h6 { line-height: var(--leading-tight); font-weight: var(--weight
 .custom-cursor, .custom-cursor-follower {
   position: fixed; top: 0; left: 0; width: 8px; height: 8px;
   background: var(--accent-primary); border-radius: 50%;
-  z-index: 10000; pointer-events: none;
+  z-index: 200000; pointer-events: none;
   transform: translate3d(-50%, -50%, 0);
   transition: width 0.3s ease, height 0.3s ease, background 0.3s ease, opacity 0.3s ease;
   opacity: 0;

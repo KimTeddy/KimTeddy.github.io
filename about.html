@@ -50,80 +50,177 @@
       </div>
     </section>
 
-    <!-- Strengths -->
-    <section class="section">
+    <!-- Strengths (Compact Editorial Hairline List) -->
+    <section class="section strengths-section">
       <div class="container">
-        <p class="section-label" data-animate="fade-up">Strengths</p>
-        <h2 class="section-title" data-animate="fade-up">강점</h2>
-        <div class="strengths">
-          <div class="card strength-item" data-animate="fade-up" data-delay="1">
-            <div class="strength-item__icon">🤖</div>
-            <div>
-              <p class="strength-item__title">개발의 즐거움</p>
-              <p class="strength-item__desc">하드웨어와 소프트웨어를 직접 설계하고 제작합니다.</p>
-            </div>
+        <div class="strengths-head" data-animate="fade-up">
+          <p class="section-label">Strengths</p>
+          <h2 class="strengths-head__title">강점</h2>
+        </div>
+
+        <ul class="strengths-list" data-animate="fade-up">
+          <li class="strength-row">
+            <span class="strength-row__num">01</span>
+            <strong class="strength-row__title">개발의 즐거움</strong>
+            <span class="strength-row__desc">하드웨어와 소프트웨어를 직접 설계하고 제작하는 과정을 즐깁니다.</span>
+            <span class="strength-row__tag">HW · SW</span>
+          </li>
+          <li class="strength-row">
+            <span class="strength-row__num">02</span>
+            <strong class="strength-row__title">실질적인 융합 설계 경험</strong>
+            <span class="strength-row__desc">SW 프로그래밍부터 3D 기구·커스텀 PCB 설계, SMD 납땜까지 종합 설계 역량.</span>
+            <span class="strength-row__tag">PCB · CAD</span>
+          </li>
+          <li class="strength-row">
+            <span class="strength-row__num">03</span>
+            <strong class="strength-row__title">다양한 수상 경력</strong>
+            <span class="strength-row__desc">교내외 로봇·임베디드 경진대회에서 다수의 상을 수상했습니다.</span>
+            <span class="strength-row__tag">AWARDS</span>
+          </li>
+          <li class="strength-row">
+            <span class="strength-row__num">04</span>
+            <strong class="strength-row__title">미래를 위한 준비</strong>
+            <span class="strength-row__desc">프로젝트와 대회 경험을 꾸준히 축적하며 기술 스펙트럼을 확장합니다.</span>
+            <span class="strength-row__tag">GROWTH</span>
+          </li>
+          <li class="strength-row">
+            <span class="strength-row__num">05</span>
+            <strong class="strength-row__title">협업과 네트워킹</strong>
+            <span class="strength-row__desc">다양한 전공·학년과 팀 프로젝트를 이끌며 탄탄한 협업 네트워크를 형성합니다.</span>
+            <span class="strength-row__tag">TEAMWORK</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+  <!-- Home IoT 3D Studio Experience -->
+  <section id="home-iot" class="iot-studio" aria-label="Home IoT 3D 인터랙티브 아키텍처">
+    <div class="iot-studio__sticky">
+      <canvas id="iot-gl-canvas" class="iot-studio__canvas" aria-label="실시간 3D Home IoT 물리 인터랙션 캔버스"></canvas>
+      <!-- Non-blocking 3D-anchored hover tooltip -->
+      <div id="iotHoverTip" class="iot-tip" aria-hidden="true">
+        <div class="iot-tip__title" id="iotTipTitle"></div>
+        <div class="iot-tip__desc" id="iotTipDesc"></div>
+      </div>
+
+      <!-- 3D-Projected Living Room TV Screen Overlay (Tour Video) -->
+      <div id="iotTvScreen" class="iot-tv-screen" aria-hidden="true">
+        <iframe id="iotTvIframe" src="" title="Home IoT 투어 영상" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+      </div>
+      <button type="button" id="iotTvClose" class="iot-tv-close" aria-hidden="true">
+        <span>← 3D 공간으로 돌아가기</span>
+        <kbd>ESC</kbd>
+      </button>
+
+      <div class="iot-ui">
+        <!-- Top Header -->
+        <div class="iot-ui__header">
+          <div class="iot-brand">
+            <div class="iot-brand__top"><i class="iot-led"></i>HOME IoT // 3D STUDIO</div>
+            <div class="iot-brand__sub">실제 집의 스마트홈 구성을 둘러보고, 기기 클릭 · 조명 앱 · TV 투어 영상으로 체험해 보세요.</div>
           </div>
-          <div class="card strength-item" data-animate="fade-up" data-delay="2">
-            <div class="strength-item__icon">🛠️</div>
-            <div>
-              <p class="strength-item__title">실질적인 융합 설계 경험</p>
-              <p class="strength-item__desc">SW 프로그래밍뿐만 아니라 3D/PCB 설계, 납땜 등 종합적인 임베디드 시스템 설계 능력을 키웠습니다.</p>
+
+          <div class="iot-top-right">
+            <div class="iot-stats">
+              <div class="iot-st"><span>STAGE</span><strong id="iotStStage" class="hi">00 / HOME</strong></div>
+              <div class="iot-st"><span>SIGNALS</span><strong id="iotStSig">0000</strong></div>
+              <div class="iot-st"><span>FPS</span><strong id="iotStFps">60</strong></div>
             </div>
+            <button type="button" class="iot-chip-btn iot-chip-btn--ha" id="iotBtnHaApp" aria-expanded="false" aria-controls="iotHaPhone">
+              <span class="ha-cta__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+              </span>
+              <span class="ha-cta__label">홈 IoT App</span>
+              <span class="ha-cta__pill">조명 제어</span>
+            </button>
+            <button type="button" class="iot-chip-btn iot-chip-btn--accent" id="iot-video-btn">▶ 투어 영상</button>
+            <a href="https://blog.naver.com/teddy_02/222859866355" target="_blank" rel="noopener noreferrer" class="iot-chip-btn" id="iot-gallery-link">📸 야경 보기 ↗</a>
           </div>
-          <div class="card strength-item" data-animate="fade-up" data-delay="3">
-            <div class="strength-item__icon">🌟</div>
-            <div>
-              <p class="strength-item__title">다양한 수상 경력</p>
-              <p class="strength-item__desc">교내외 로봇/임베디드 대회에서 다수의 상을 수상했습니다.</p>
+        </div>
+
+        <!-- Middle: Story Card + Stage Rail -->
+        <div class="iot-ui__mid">
+          <article class="iot-story" id="iotStoryCard">
+            <div class="iot-story__head">
+              <div class="iot-story__k" id="iotStoryK">MY SMART HOME</div>
+              <button type="button" class="iot-story__toggle" id="iotStoryToggle" aria-expanded="true" title="설명 접기/펼치기">−</button>
             </div>
+            <h2 class="iot-story__t" id="iotStoryT">Home IoT 아키텍처</h2>
+            <div class="iot-story__body">
+              <div class="iot-story__d" id="iotStoryD">
+                <p><strong>Home Assistant</strong>와 ESP32·ESP8266으로 구축한 실제 스마트홈입니다. 간접등은 부품을 구매해 <strong>PCB부터 직접 제작</strong>했습니다.</p>
+                <ul class="iot-story__guide">
+                  <li><strong>기기 클릭</strong><span>제작 과정 블로그 이동</span></li>
+                  <li><strong>홈 IoT App</strong><span>실시간 조명 제어</span></li>
+                  <li><strong>투어 영상</strong><span>거실 TV로 줌인 감상</span></li>
+                </ul>
+              </div>
+              <div class="iot-story__tags" id="iotStoryTags">
+                <span class="iot-story__tag">HOME ASSISTANT</span>
+                <span class="iot-story__tag">RASPBERRY PI</span>
+                <span class="iot-story__tag">ESP32 / 8266</span>
+              </div>
+            </div>
+          </article>
+
+          <nav class="iot-rail" aria-label="3D 스테이지 이동">
+            <button type="button" class="iot-rail__btn" data-ch="0" aria-current="step"><span>00 HOME</span><i class="bar"></i></button>
+            <button type="button" class="iot-rail__btn" data-ch="1"><span>01 A.RM.I</span><i class="bar"></i></button>
+            <div class="iot-scroll-prog" aria-hidden="true"><i id="iotScrollBar"></i></div>
+          </nav>
+        </div>
+
+        <!-- Bottom: Live Raycast Inspector + Action Dock + Guide -->
+        <div class="iot-ui__bottom">
+          <div class="iot-inspector">
+            <div class="iot-ins__top">
+              <div class="iot-ins__k" id="iotInsK">REAL-TIME 3D RAYCAST</div>
+              <a id="iotInsLink" class="iot-ins__link" href="#" target="_blank" rel="noopener noreferrer" hidden>블로그 글 보기 ↗</a>
+            </div>
+            <div class="iot-ins__v" id="iotInsV">HOVER ANY IoT DEVICE · CLICK TO PING</div>
+            <div class="iot-ins__s" id="iotInsS">클릭: 무선 패킷 전송 · 드래그: 360° 회전 · 스크롤: 스테이지 전환</div>
           </div>
-          <div class="card strength-item" data-animate="fade-up" data-delay="4">
-            <div class="strength-item__icon">🎯</div>
-            <div>
-              <p class="strength-item__title">미래를 위한 준비</p>
-              <p class="strength-item__desc">프로젝트/대회 경험을 꾸준히 쌓아왔습니다.</p>
-            </div>
+
+          <div class="iot-dock" role="toolbar" aria-label="3D 인터랙션 액션">
+            <button type="button" class="primary" id="iotBtnAction">TEARDOWN<span class="kb"> [SPACE]</span></button>
+            <button type="button" id="iotBtnNext">NEXT STAGE ↓</button>
+            <button type="button" id="iotBtnReset">RESET<span class="kb"> [R]</span></button>
           </div>
-          <div class="card strength-item" data-animate="fade-up" data-delay="5">
-            <div class="strength-item__icon">🌐</div>
-            <div>
-              <p class="strength-item__title">협업과 네트워킹</p>
-              <p class="strength-item__desc">학사 과정에서 다양한 전공, 학년과 함께 프로젝트를 진행하며 탄탄한 네트워크를 형성하고 있습니다.</p>
-            </div>
+
+          <div class="iot-guide">
+            <strong>Scroll</strong> 2단계 3D 공간 전환<br>
+            <strong>Hover / Click</strong> 물리 인터랙션 · <strong>Drag</strong> 360° 회전
           </div>
         </div>
       </div>
-  </div>
-  </section>
 
-  <!-- Home IoT 3D Section -->
-  <section id="home-iot" class="section section--dark" style="position: relative; overflow: hidden; padding: 0;">
-    <div id="iot-3d-container" style="width: 100%; height: 65vh; position: relative; cursor: grab;"></div>
-    <div id="iot-overlay-bg"
-      style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; background: radial-gradient(circle, transparent 40%, var(--bg-primary) 100%); transition: opacity 1.5s ease; z-index: 1;">
-    </div>
-    <div class="iot-overlay"
-      style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2;">
-      <div id="iot-title-box">
-        <p class="section-label" style="text-shadow: 0 2px 10px rgba(0,0,0,0.8);">Smart Home Ecosystem</p>
-        <h2 class="section-title" style="text-shadow: 0 2px 10px rgba(0,0,0,0.8);">Home IoT 아키텍처</h2>
-        <p class="section-desc" style="text-shadow: 0 2px 10px rgba(0,0,0,0.8);">마우스로 도면을 회전하여 스마트 기기 노드를 확인해 보세요.</p>
-      </div>
-    </div>
-    <!-- HUD for IoT nodes -->
-    <div id="iot-hud"
-      style="position: absolute; display: none; background: rgba(15,17,26,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--accent-primary); border-radius: var(--radius-md); padding: var(--space-4); color: white; pointer-events: none; z-index: 10; max-width: 250px; box-shadow: 0 0 20px rgba(0,229,160,0.2); transform: translate(-50%, -120%); transition: opacity 0.2s; opacity: 0;">
-      <h3 id="iot-hud-title"
-        style="font-size: var(--text-lg); margin-bottom: var(--space-1); color: var(--accent-primary);">Node Name</h3>
-      <p id="iot-hud-desc" style="font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.4;">
-        Description goes here.</p>
-    </div>
-
-    <!-- Video Tour Trigger -->
-    <div class="gallery-badge" id="iot-video-btn" style="position: absolute; top: 85px; right: 30px; cursor: pointer; pointer-events: auto; z-index: 10;">
-      <div class="video-trigger__icon">▶</div>
-      <span>시스템 투어 영상</span>
-      <span class="arrow">→</span>
+      <!-- Sliding Home Assistant Smartphone App UI -->
+      <aside id="iotHaPhone" class="ha-phone" aria-label="Home Assistant 조명 제어 앱" aria-hidden="true">
+        <div class="ha-phone__frame">
+          <div class="ha-phone__statusbar">
+            <span class="ha-phone__time" id="haClock">15:30</span>
+            <span class="ha-phone__notch" aria-hidden="true"></span>
+            <span class="ha-phone__icons">5G · 98%</span>
+          </div>
+          <div class="ha-phone__header">
+            <div class="ha-phone__brand">
+              <span class="ha-phone__dot"></span>
+              <div>
+                <div class="ha-phone__title">Home Assistant</div>
+                <div class="ha-phone__sub" id="haActiveCount">10 / 10 조명 켜짐</div>
+              </div>
+            </div>
+            <button type="button" class="ha-phone__close" id="iotBtnHaClose" aria-label="앱 닫기">✕</button>
+          </div>
+          <div class="ha-phone__scenes">
+            <button type="button" class="ha-scene-btn" data-scene="all-on">☀️ 전체 켜기</button>
+            <button type="button" class="ha-scene-btn" data-scene="mood">🌙 무드 모드</button>
+            <button type="button" class="ha-scene-btn" data-scene="all-off">💤 전체 끄기</button>
+          </div>
+          <div class="ha-phone__body" id="haLightList"></div>
+          <div class="ha-phone__homebar" aria-hidden="true"></div>
+        </div>
+      </aside>
     </div>
   </section>
 
@@ -321,13 +418,9 @@
   <script src="assets/js/navigation.js"></script>
   <script src="assets/js/animations.js"></script>
   <script src="assets/js/artistic.js"></script>
-  <!-- Three.js Library -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <!-- OrbitControls -->
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <!-- js-yaml Library -->
+  <!-- js-yaml Library (for iot-nodes.yml) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
-  <!-- Custom 3D Room Script -->
+  <!-- Custom WebGL2 4-Pass 3D Studio Engine -->
   <script src="assets/js/about3d.js"></script>
   <!-- Hobby Tabs Script -->
   <script src="assets/js/about-hobbies.js"></script>
@@ -363,36 +456,6 @@
         }
       });
     };
-
-    // Video Modal Logic
-    (function() {
-      const btn = document.getElementById('iot-video-btn');
-      const modal = document.getElementById('iot-video-modal');
-      const close = document.getElementById('iot-video-close');
-      const iframe = document.getElementById('iot-video-iframe');
-      const videoId = 'lMb9GxdRdFw';
-
-      if(btn && modal && close && iframe) {
-        btn.addEventListener('click', () => {
-          iframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
-          modal.style.display = 'flex';
-          setTimeout(() => modal.classList.add('active'), 10);
-        });
-
-        const closeModal = () => {
-          modal.classList.remove('active');
-          setTimeout(() => {
-            modal.style.display = 'none';
-            iframe.src = '';
-          }, 400);
-        };
-
-        close.addEventListener('click', closeModal);
-        modal.addEventListener('click', (e) => {
-          if(e.target === modal) closeModal();
-        });
-      }
-    })();
   </script>
 </body>
 

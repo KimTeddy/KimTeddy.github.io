@@ -33,9 +33,14 @@ class PhysicsObject {
         this.dropThroughTimer = 0;
         this.wallJumpLockTimer = 0;
         this.isWasdActive = false;
+        this.isTiltActive = false;
+        this._hasTiltSensor = false;
+        this._lastTiltChangeTime = 0;
+        this._lastTiltJumpTime = 0;
     }
 
     updateWasdState() {}
+    updateTiltIdleState() {}
     applyWasdControls() {}
     updateSleepyReaction() {}
 
@@ -43,6 +48,7 @@ class PhysicsObject {
         const dt = this._dt; // normalized: 1.0 at 60fps
 
         this.updateWasdState();
+        this.updateTiltIdleState();
 
         // If hanging from subtitle, skip normal physics
         if (this.isHangingSubtitle) {
@@ -89,7 +95,7 @@ class PhysicsObject {
     }
 
     checkStuck() {
-        if (this.isRidingBall || this.isHangingSubtitle || this.isHanging || !this.isGrounded || this.isWasdActive) {
+        if (this.isRidingBall || this.isHangingSubtitle || this.isHanging || !this.isGrounded || this.isWasdActive || this.isTiltActive) {
             this.stuckTimer = 0;
             return;
         }
@@ -114,7 +120,7 @@ class PhysicsObject {
     }
 
     checkJitter() {
-        if (!this.isGrounded || Math.abs(this.vx) < 0.1 || this.isWasdActive) {
+        if (!this.isGrounded || Math.abs(this.vx) < 0.1 || this.isWasdActive || this.isTiltActive) {
             this.lastVx = this.vx;
             return;
         }
@@ -1037,18 +1043,124 @@ class PixelPet extends PhysicsObject {
         }
     }
 
+    updateTiltIdleState() {
+        if (!this._hasTiltSensor) {
+            this.isTiltActive = false;
+            return;
+        }
+        const TILT_IDLE_DELAY = 2500; // 2.5초간 기울기 변화가 없으면 아이들 상태
+        const recentlyChanged = (performance.now() - this._lastTiltChangeTime) < TILT_IDLE_DELAY;
+        const stronglyTilted = Math.abs(this._tiltForce) > 0.16; // 약 4° 이상 기울여 조작 중
+        this.isTiltActive = recentlyChanged || stronglyTilted;
+    }
+
+    triggerTiltJump() {
+        const now = performance.now();
+        if (now - this._lastTiltJumpTime < 550) return; // 연속 오발 방지 쿨다운
+        if (this.isRidingBall) return;
+
+        if (this.isHangingSubtitle) {
+            this.isHangingSubtitle = false;
+            this.subtitleCooldown = 1.0;
+            this.vy = -12;
+            this.isGrounded = false;
+            this._lastTiltJumpTime = now;
+            this._lastTiltChangeTime = now;
+            return;
+        }
+
+        if (this.isGrounded || this.isHanging) {
+            this.vy = -13.5;
+            this.isGrounded = false;
+            this.isHanging = false;
+            this.airJumpsLeft = 1;
+            this._lastTiltJumpTime = now;
+            this._lastTiltChangeTime = now;
+        }
+    }
+
     initMobileTilt() {
         // Only on touch-capable mobile devices
         const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         if (!isTouchDevice) return;
 
+        const isAndroid = /Android/i.test(navigator.userAgent);
         let hasSensorData = false;
         let hasOrientationData = false;
         let orientationBound = false;
 
-        const applyTiltDegrees = (deg) => {
+        // Tilt-idle tracking (detect whether phone orientation is changing)
+        let anchorTiltDeg = null;
+        let anchorPitchDeg = null;
+
+        // Android upward-flick pitch tracking
+        let prevPitchDeg = null;
+        let prevPitchTime = 0;
+        let flickBasePitch = null;
+        let flickBaseTime = 0;
+
+        const trackTiltChange = (tiltDeg, pitchDeg) => {
+            const now = performance.now();
+            this._hasTiltSensor = true;
+            if (typeof tiltDeg === 'number' && !Number.isNaN(tiltDeg)) {
+                if (anchorTiltDeg === null) {
+                    anchorTiltDeg = tiltDeg;
+                } else if (Math.abs(tiltDeg - anchorTiltDeg) > 2.5) {
+                    anchorTiltDeg = tiltDeg;
+                    this._lastTiltChangeTime = now;
+                }
+            }
+            if (typeof pitchDeg === 'number' && !Number.isNaN(pitchDeg)) {
+                if (anchorPitchDeg === null) {
+                    anchorPitchDeg = pitchDeg;
+                } else if (Math.abs(pitchDeg - anchorPitchDeg) > 3.0) {
+                    anchorPitchDeg = pitchDeg;
+                    this._lastTiltChangeTime = now;
+                }
+            }
+        };
+
+        const checkUpwardFlickPitch = (pitchDeg) => {
+            if (typeof pitchDeg !== 'number' || Number.isNaN(pitchDeg)) return;
+            const now = performance.now();
+            if (prevPitchDeg === null) {
+                prevPitchDeg = pitchDeg;
+                prevPitchTime = now;
+                flickBasePitch = pitchDeg;
+                flickBaseTime = now;
+                return;
+            }
+            const dtMs = now - prevPitchTime;
+            if (dtMs < 12) return;
+            const dPitch = pitchDeg - prevPitchDeg;
+            prevPitchDeg = pitchDeg;
+            prevPitchTime = now;
+
+            // Ignore wraparound discontinuity
+            if (Math.abs(dPitch) > 90) {
+                flickBasePitch = pitchDeg;
+                flickBaseTime = now;
+                return;
+            }
+
+            if (dPitch <= 0 || (now - flickBaseTime) > 220) {
+                flickBasePitch = pitchDeg;
+                flickBaseTime = now;
+            }
+
+            const pitchVel = dPitch / (dtMs / 1000); // deg/s
+            const windowGain = pitchDeg - flickBasePitch; // upward pitch gain in degrees
+            if (pitchVel > 95 && windowGain > 12) {
+                this.triggerTiltJump();
+                flickBasePitch = pitchDeg;
+                flickBaseTime = now;
+            }
+        };
+
+        const applyTiltDegrees = (deg, pitchDeg) => {
             if (typeof deg !== 'number' || Number.isNaN(deg)) return;
             hasSensorData = true;
+            trackTiltChange(deg, pitchDeg);
             // Small deadzone so the bear stays steady when phone is held level
             const deadzoned = Math.abs(deg) < 3 ? 0 : deg;
             const tiltAngle = Math.max(-30, Math.min(30, deadzoned));
@@ -1056,19 +1168,45 @@ class PixelPet extends PhysicsObject {
         };
 
         const handleOrientation = (e) => {
-            if (typeof e.gamma === 'number' && !Number.isNaN(e.gamma)) {
+            const hasGamma = typeof e.gamma === 'number' && !Number.isNaN(e.gamma);
+            const hasBeta = typeof e.beta === 'number' && !Number.isNaN(e.beta);
+            if (hasGamma) {
                 hasOrientationData = true;
-                applyTiltDegrees(e.gamma);
+                applyTiltDegrees(e.gamma, hasBeta ? e.beta : undefined);
+            } else if (hasBeta) {
+                trackTiltChange(undefined, e.beta);
+            }
+            if (hasBeta) {
+                checkUpwardFlickPitch(e.beta);
             }
         };
 
-        // Fallback for Android browsers where deviceorientation is delayed or returns null until tap
+        // Upward flick via gyro/accel + fallback tilt when deviceorientation is delayed
         const handleMotion = (e) => {
+            const rot = e.rotationRate;
+            if (rot && typeof rot.alpha === 'number' && !Number.isNaN(rot.alpha)) {
+                if (Math.abs(rot.alpha) > 25 || Math.abs(rot.beta || 0) > 25 || Math.abs(rot.gamma || 0) > 25) {
+                    this._hasTiltSensor = true;
+                    this._lastTiltChangeTime = performance.now();
+                }
+                // Sharp upward pitch flick (top of phone flicked upward)
+                if (rot.alpha > 110) {
+                    this.triggerTiltJump();
+                }
+            }
+            const linAcc = e.acceleration;
+            if (linAcc && typeof linAcc.y === 'number' && !Number.isNaN(linAcc.y) && linAcc.y > 5.5) {
+                this.triggerTiltJump();
+            }
             if (hasOrientationData) return;
             const acc = e.accelerationIncludingGravity;
             if (acc && typeof acc.x === 'number' && !Number.isNaN(acc.x)) {
+                const pitchDeg = (typeof acc.y === 'number' && typeof acc.z === 'number')
+                    ? Math.atan2(acc.y, acc.z) * (180 / Math.PI)
+                    : undefined;
                 // On Android, tilting right yields negative acc.x (-9.8..+9.8 -> ~deg)
-                applyTiltDegrees(-acc.x * 4.5);
+                applyTiltDegrees(-acc.x * 4.5, pitchDeg);
+                if (pitchDeg !== undefined) checkUpwardFlickPitch(pitchDeg);
             }
         };
 
@@ -1084,8 +1222,6 @@ class PixelPet extends PhysicsObject {
             orientationBound = true;
         };
 
-        const isAndroid = /Android/i.test(navigator.userAgent);
-
         // iOS 13+ requires explicit permission (show button only for non-Android)
         if (!isAndroid &&
             typeof DeviceOrientationEvent !== 'undefined' &&
@@ -1097,9 +1233,14 @@ class PixelPet extends PhysicsObject {
             document.body.appendChild(enableBtn);
 
             enableBtn.addEventListener('click', () => {
-                DeviceOrientationEvent.requestPermission()
-                    .then(state => {
-                        if (state === 'granted') {
+                const reqs = [DeviceOrientationEvent.requestPermission()];
+                if (typeof DeviceMotionEvent !== 'undefined' &&
+                    typeof DeviceMotionEvent.requestPermission === 'function') {
+                    reqs.push(DeviceMotionEvent.requestPermission().catch(() => 'denied'));
+                }
+                Promise.all(reqs)
+                    .then(states => {
+                        if (states.some(s => s === 'granted')) {
                             bindSensors();
                         }
                     })
@@ -1116,7 +1257,11 @@ class PixelPet extends PhysicsObject {
                     const gSensor = new window.GravitySensor({ frequency: 30 });
                     gSensor.addEventListener('reading', () => {
                         if (typeof gSensor.x === 'number') {
-                            applyTiltDegrees(-gSensor.x * 4.5);
+                            const pitchDeg = (typeof gSensor.y === 'number' && typeof gSensor.z === 'number')
+                                ? Math.atan2(gSensor.y, gSensor.z) * (180 / Math.PI)
+                                : undefined;
+                            applyTiltDegrees(-gSensor.x * 4.5, pitchDeg);
+                            if (pitchDeg !== undefined) checkUpwardFlickPitch(pitchDeg);
                         }
                     });
                     gSensor.start();
@@ -1143,7 +1288,7 @@ class PixelPet extends PhysicsObject {
 
     decideAction() {
         setInterval(() => {
-            if (!this.isGrounded || this.isHanging || this.isHangingSubtitle || this.isRidingBall || this.isChasingBall || this.isWasdActive) return;
+            if (!this.isGrounded || this.isHanging || this.isHangingSubtitle || this.isRidingBall || this.isChasingBall || this.isWasdActive || this.isTiltActive) return;
 
             const chance = Math.random();
             if (chance > 0.3) { // 70% chance to do something

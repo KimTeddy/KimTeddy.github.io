@@ -274,6 +274,12 @@
     transform: scale(1.05);
 }
 
+@media (hover: hover) and (pointer: fine) {
+    .tilt-enable-btn {
+        display: none;
+    }
+}
+
 @keyframes tilt-btn-pulse {
     0%, 100% { box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
     50% { box-shadow: 0 4px 24px rgba(0,200,150,0.25); }

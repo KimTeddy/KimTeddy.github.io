@@ -1080,11 +1080,12 @@ class PixelPet extends PhysicsObject {
     }
 
     initMobileTilt() {
-        // Only on touch-capable mobile devices
-        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-        if (!isTouchDevice) return;
-
+        // Only on actual mobile OS (Android / iOS / iPadOS) — never on desktop PCs even with touchscreens
         const isAndroid = /Android/i.test(navigator.userAgent);
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (!isAndroid && !isIOS) return;
+
         let hasSensorData = false;
         let hasOrientationData = false;
         let orientationBound = false;
@@ -1231,8 +1232,8 @@ class PixelPet extends PhysicsObject {
             orientationBound = true;
         };
 
-        // iOS 13+ requires explicit permission (show button only for non-Android)
-        if (!isAndroid &&
+        // iOS 13+ requires explicit permission (show button ONLY on iOS/iPadOS)
+        if (isIOS &&
             typeof DeviceOrientationEvent !== 'undefined' &&
             typeof DeviceOrientationEvent.requestPermission === 'function') {
             const enableBtn = document.createElement('button');

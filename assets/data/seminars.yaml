@@ -45,7 +45,7 @@ seminars:
     organizer: "KimTeddy"
     headcount: 5
     period: "2025년 1월 13일"
-    image: "assets/images/sections/seminars/2025/pcb.png"
+    image: "assets/images/sections/seminars/2025/pcb.webp"
 
   - title: "[주최, 진행] 2024 ATmega128A Register"
     description: "신입생, 재학생을 대상으로 진행한 ATmega128A 레지스터(지능형센서응용 대비) 세미나"
@@ -81,7 +81,7 @@ seminars:
     organizer: "KimTeddy"
     headcount: 15
     period: "2023년 9월 4, 6일"
-    image: "assets/images/sections/seminars/2023/algorithm.png"
+    image: "assets/images/sections/seminars/2023/algorithm.webp"
 
   - title: "[주최, 진행, 확인] 2023 동아리 신입생 MCU 세미나"
     description: "[KimTeddy] MCU 개요 파트 담당 / <13일>Atmega328P, GPIO(+레지스터), UART, ADC / <19일>Interrupt, Timer/Counter, PWM, P제어"

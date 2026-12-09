@@ -108,18 +108,19 @@
         followerY += velY * dtN;
 
         const radius = 16;
+        const viewportW = document.documentElement.clientWidth;
         // Bounce off bottom
         if (followerY > window.innerHeight - radius) {
           followerY = window.innerHeight - radius;
           velY *= bounce;
           velX *= Math.pow(GROUND_FRICTION, dt); // Ground friction
         }
-        // Bounce off sides
+        // Bounce off sides (use clientWidth so ball never clips behind scrollbar)
         if (followerX < radius) {
           followerX = radius;
           velX *= bounce;
-        } else if (followerX > window.innerWidth - radius) {
-          followerX = window.innerWidth - radius;
+        } else if (followerX > viewportW - radius) {
+          followerX = viewportW - radius;
           velX *= bounce;
         }
         
@@ -141,8 +142,9 @@
 
       // Clamp position strictly within viewport when message is visible
       if (cursorLabel.classList.contains('is-visible') && !isFalling) {
-        const radius = 50; 
-        finalX = Math.max(radius, Math.min(window.innerWidth - radius, finalX));
+        const radius = 50;
+        const viewportW = document.documentElement.clientWidth;
+        finalX = Math.max(radius, Math.min(viewportW - radius, finalX));
         finalY = Math.max(radius, Math.min(window.innerHeight - radius, finalY));
         follower.style.background = 'rgba(10, 10, 15, 0.9)'; 
         follower.style.borderColor = 'var(--accent-primary)';
@@ -166,6 +168,13 @@
       requestAnimationFrame(animateFollower);
     }
 
+    function updateScrollbarProximity(clientX) {
+      const clientW = document.documentElement.clientWidth;
+      const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
+      const nearRightEdge = hasVerticalScrollbar && clientX >= clientW - 28;
+      document.documentElement.classList.toggle('scrollbar-active', nearRightEdge);
+    }
+
     window.addEventListener('mousemove', (e) => {
       mouseVelX = e.clientX - lastMouseX;
       mouseVelY = e.clientY - lastMouseY;
@@ -176,6 +185,9 @@
       mouseY = e.clientY;
       isFalling = false;
       velX = 0; velY = 0;
+
+      updateScrollbarProximity(e.clientX);
+
       if (firstMove) {
         followerX = mouseX;
         followerY = mouseY;
@@ -186,7 +198,12 @@
       cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
     });
 
-    document.addEventListener('mouseleave', () => {
+    document.addEventListener('mouseleave', (e) => {
+      const clientW = document.documentElement.clientWidth;
+      const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
+      const exitedToScrollbar = hasVerticalScrollbar && e.clientX >= clientW - 2 && e.clientY >= 0 && e.clientY <= window.innerHeight;
+      document.documentElement.classList.toggle('scrollbar-active', exitedToScrollbar);
+
       isFalling = true;
       // Inherit velocity from mouse movement (Inertia)
       velX = mouseVelX;
@@ -197,6 +214,11 @@
       isFalling = false;
       mouseX = e.clientX;
       mouseY = e.clientY;
+      updateScrollbarProximity(e.clientX);
+    });
+
+    window.addEventListener('blur', () => {
+      document.documentElement.classList.remove('scrollbar-active');
     });
 
     animateFollower();

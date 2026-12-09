@@ -1206,7 +1206,9 @@ void main(){
     setHaPhoneOpen(false);
     st.teardownT = 0;
     st.selectedHome = null;
+    st.selectedArmi = null;
     st.hovHome = null;
+    updateMobileCard();
     tvTour.saved = {
       yaw: cam.yawT,
       pitch: cam.pitchT,
@@ -1278,12 +1280,66 @@ void main(){
     teardown: 0, teardownT: 0,
     mx: 99, my: 99, planeHit: null,
     hovHome: null, selectedHome: null,
-    hovArmi: null,
+    hovArmi: null, selectedArmi: null,
     pirYaw: 0, pirPitch: 0,
     drag: false, moved: false, dx0: 0, dy0: 0, lx: 0, ly: 0,
     inView: true,
     lightMix: document.body.classList.contains('light-mode') ? 1 : 0
   };
+
+  // --- Mobile Touch Selected-Device Preview Card ---
+  const mobileCardEl = $('iotMobileCard');
+  const mobileTitleEl = $('iotMobileTitle');
+  const mobileDescEl = $('iotMobileDesc');
+  const mobileHintEl = $('iotMobileHint');
+  const mobileLinkEl = $('iotMobileLink');
+  const mobileCloseEl = $('iotMobileClose');
+
+  function updateMobileCard() {
+    if (!mobileCardEl || !mobileTitleEl || !mobileDescEl || !mobileHintEl || !mobileLinkEl) return;
+    if (tvTour.active) {
+      mobileCardEl.classList.remove('visible');
+      mobileCardEl.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    if (st.chapter === 0 && st.selectedHome) {
+      const n = st.selectedHome;
+      mobileTitleEl.textContent = n.name;
+      mobileDescEl.textContent = n.desc;
+      if (n.link) {
+        mobileLinkEl.href = n.link;
+        mobileLinkEl.textContent = '제작 블로그 ↗';
+        mobileLinkEl.hidden = false;
+        mobileHintEl.textContent = '한 번 더 탭하면 이동';
+      } else {
+        mobileLinkEl.hidden = true;
+        mobileHintEl.textContent = '빈 공간을 탭하면 닫힘';
+      }
+      mobileCardEl.classList.add('visible');
+      mobileCardEl.setAttribute('aria-hidden', 'false');
+    } else if (st.chapter === 1 && st.selectedArmi) {
+      const a = st.selectedArmi;
+      mobileTitleEl.textContent = a.name;
+      mobileDescEl.textContent = `수신 경보 ${a.rx}건 · 탭하여 Cube.AI 감지 경보 전파`;
+      mobileLinkEl.href = 'projects/armi.html';
+      mobileLinkEl.textContent = 'A.RM.I 상세 ↗';
+      mobileLinkEl.hidden = false;
+      mobileHintEl.textContent = '빈 공간을 탭하면 닫힘';
+      mobileCardEl.classList.add('visible');
+      mobileCardEl.setAttribute('aria-hidden', 'false');
+    } else {
+      mobileCardEl.classList.remove('visible');
+      mobileCardEl.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  if (mobileCloseEl) {
+    mobileCloseEl.addEventListener('click', () => {
+      st.selectedHome = null;
+      st.selectedArmi = null;
+      updateMobileCard();
+    });
+  }
 
   function updateChapterUI(idx) {
     const ch = CHAPTERS[idx];
@@ -1306,6 +1362,9 @@ void main(){
     }
     const btnNext = $('iotBtnNext');
     if (btnNext) btnNext.textContent = idx < 1 ? 'NEXT STAGE ↓' : 'TOP STAGE ↑';
+    st.selectedHome = null;
+    st.selectedArmi = null;
+    updateMobileCard();
     playSynth(380 + idx * 95, 0.055, 'sine');
   }
 
@@ -1600,10 +1659,12 @@ void main(){
     canvas.classList.remove('dragging');
     if (!st.moved && e.type === 'pointerup') {
       updateRaycast();
+      const isTouchTap = (e.pointerType === 'touch' || e.pointerType === 'pen' || isMobileView());
       if (st.chapter === 0) {
         const hub = homeNodes.find((n) => n.id === 'server') || homeNodes[0];
         if (st.hovHome) {
           const n = st.hovHome;
+          const alreadySelected = (st.selectedHome === n);
           st.selectedHome = n;
           n.vel += 6.2;
           n.glow = 1.0;
@@ -1623,11 +1684,14 @@ void main(){
             if (parent !== hub) fireHomePacket(parent, hub);
             playNote(n.idx);
           }
-          if (n.link) {
+          updateMobileCard();
+          // Desktop mouse: 1-click opens blog directly. Mobile/touch: 1st tap previews card, 2nd tap opens blog.
+          if (n.link && (!isTouchTap || alreadySelected)) {
             window.open(n.link, '_blank', 'noopener,noreferrer');
           }
         } else if (hub) {
           st.selectedHome = null;
+          updateMobileCard();
           hub.vel += 4.5; hub.glow = 1.0;
           homeRings.push({ x: hub.wx, y: hub.wy - STAGE_Y[0], z: hub.wz, r: 0.35, life: 1 });
           for (let k = 0; k < 4; k++) {
@@ -1637,6 +1701,8 @@ void main(){
           playSynth(540, 0.07, 'sine');
         }
       } else if (st.chapter === 1) {
+        st.selectedArmi = st.hovArmi || null;
+        updateMobileCard();
         const targetNode = st.hovArmi || armiNodes[0];
         targetNode.vel += 5.8;
         targetNode.alert = 1.0;
@@ -1652,6 +1718,9 @@ void main(){
           fireArmiAlert(targetNode.id, 0, 0);
           playNote(targetNode.id);
         }
+      }
+      if (e.pointerType === 'touch') {
+        st.mx = 99; st.my = 99;
       }
     }
   }
@@ -1882,7 +1951,7 @@ void main(){
     cam.panX += (cam.panXT - cam.panX) * camK;
     cam.panZ += (cam.panZT - cam.panZ) * camK;
     st.teardown += (st.teardownT - st.teardown) * (1 - Math.exp(-dt * 6.5));
-    const isHoveringAny = Boolean(st.hovHome || st.hovArmi);
+    const isHoveringAny = Boolean(st.hovHome || st.hovArmi || (isMobileView() && (st.selectedHome || st.selectedArmi)));
     if (!st.drag && !isHoveringAny && !tvTour.active) cam.yawT += dt * 0.032;
 
     const nearest = Math.max(0, Math.min(1, Math.round(st.scroll)));
@@ -2084,8 +2153,11 @@ void main(){
 
       box(0.72 * S, yFloor + 0.64, 3 * S, 0, 0, 0, 0.10, 0.94, 4 * S, 0.07, 0.09, 0.13, 0.03, 0); // Living room 16:9 obsidian TV (1.68 x 0.94)
 
-      // Display Cabinet with Interactive Hinged Double Doors (triggered by hovering door_sensor!)
-      const isDoorHov = Boolean(st.hovHome && st.hovHome.id === 'door_sensor');
+      // Display Cabinet with Interactive Hinged Double Doors (triggered by hovering or selecting door_sensor!)
+      const isDoorHov = Boolean(
+        (st.hovHome && st.hovHome.id === 'door_sensor') ||
+        (st.selectedHome && st.selectedHome.id === 'door_sensor')
+      );
       const tgtDoorAng = isDoorHov ? 1.18 : 0;
       cabinetDoor.vel += (tgtDoorAng - cabinetDoor.angle) * 75 * dt;
       cabinetDoor.vel *= Math.exp(-dt * 7.2);
@@ -2205,7 +2277,7 @@ void main(){
           const segDx = (pB[0] - pA[0]) * HOME_SCALE;
           const segDz = (pB[1] - pA[1]) * HOME_SCALE;
           const segLen = Math.hypot(segDx, segDz) || 1;
-          const vacSpeed = isH ? 0 : 0.52;
+          const vacSpeed = (isH || isSel) ? 0 : 0.52;
           vacState.dist += dt * vacSpeed;
           if (vacState.dist >= segLen) {
             vacState.dist -= segLen;

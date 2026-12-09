@@ -775,9 +775,9 @@
     html += '<div class="pcb-exhibit-info__actions">';
     if (entry.links) {
       if (entry.links.page) html += '<a href="' + entry.links.page + '" class="btn btn--primary">상세 보기 →</a>';
-      if (entry.links.github) html += '<a href="' + entry.links.github + '" target="_blank" class="btn btn--ghost">GitHub</a>';
-      if (entry.links.youtube) html += '<a href="' + entry.links.youtube + '" target="_blank" class="btn btn--ghost">YouTube</a>';
-      if (entry.links.blog) html += '<a href="' + entry.links.blog + '" target="_blank" class="btn btn--ghost">Blog</a>';
+      if (entry.links.github) html += '<a href="' + entry.links.github + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">GitHub</a>';
+      if (entry.links.youtube) html += '<a href="' + entry.links.youtube + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">YouTube</a>';
+      if (entry.links.blog) html += '<a href="' + entry.links.blog + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">Blog</a>';
     }
     html += '</div>';
     infoEl.innerHTML = html;

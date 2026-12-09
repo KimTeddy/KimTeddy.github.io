@@ -477,6 +477,7 @@ body.light-mode .iot-tip__desc {
 .iot-studio.tv-tour-active .iot-story,
 .iot-studio.tv-tour-active .iot-rail,
 .iot-studio.tv-tour-active .iot-inspector,
+.iot-studio.tv-tour-active .iot-mobile-card,
 .iot-studio.tv-tour-active .iot-dock,
 .iot-studio.tv-tour-active .iot-guide {
   pointer-events: none;
@@ -513,6 +514,7 @@ body.light-mode .iot-tip__desc {
 .iot-story,
 .iot-rail,
 .iot-inspector,
+.iot-mobile-card,
 .iot-dock,
 .iot-guide {
   pointer-events: auto;
@@ -1063,6 +1065,11 @@ body.light-mode .iot-story__guide li span {
   line-height: 1.45;
 }
 
+/* Mobile Touch Selected-Device Preview Card (hidden on desktop) */
+.iot-mobile-card {
+  display: none;
+}
+
 .iot-dock {
   display: flex;
   gap: 6px;
@@ -1259,7 +1266,105 @@ body.light-mode .iot-story__guide li span {
   .iot-ui__bottom {
     flex-direction: column;
     align-items: stretch;
-    gap: 0;
+    gap: 7px;
+  }
+
+  .iot-mobile-card {
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(11, 13, 20, 0.90);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(0, 229, 160, 0.36);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    animation: mobileCardIn 0.2s ease;
+  }
+
+  .iot-mobile-card.visible {
+    display: flex;
+  }
+
+  body.light-mode .iot-mobile-card {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(0, 184, 122, 0.42);
+    box-shadow: 0 8px 24px rgba(17, 17, 24, 0.14);
+  }
+
+  @keyframes mobileCardIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .iot-mobile-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .iot-mobile-card__title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--studio-accent);
+    line-height: 1.25;
+  }
+
+  .iot-mobile-card__close {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: var(--studio-muted);
+    background: rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+
+  body.light-mode .iot-mobile-card__close {
+    background: rgba(17, 17, 24, 0.08);
+  }
+
+  .iot-mobile-card__desc {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.48;
+    color: rgba(240, 242, 248, 0.88);
+    word-break: keep-all;
+  }
+
+  body.light-mode .iot-mobile-card__desc {
+    color: #2c3242;
+  }
+
+  .iot-mobile-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .iot-mobile-card__hint {
+    font-size: 10px;
+    color: var(--studio-muted);
+  }
+
+  .iot-mobile-card__link {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--studio-accent);
+    color: #051610;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-decoration: none;
   }
 
   .iot-dock {

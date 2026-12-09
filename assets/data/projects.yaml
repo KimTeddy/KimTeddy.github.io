@@ -269,7 +269,7 @@ projects:
         description: "【SoC/FPGA/Zybo Z7-20】PL UART RX➡️PS&PL UART TX, 7-Segment || Keypad➡️PS&PL UART TX, 7-Segment"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2024/axi.png"
+        image: "assets/images/sections/projects/2024/axi.webp"
         tags: ["2024", "Verilog", "ZedBoard", "SoC설계"]
         duration: "2024년 5월 6일"
         links:
@@ -290,7 +290,7 @@ projects:
         description: "Verilog로 설계한 UART"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2023/v2.jpg"
+        image: "assets/images/sections/projects/2023/v2.webp"
         tags: ["2023", "Verilog", "ZedBoard", "디지털시스템"]
         duration: "2023년 11월 6일"
         links:
@@ -313,7 +313,7 @@ projects:
         description: "레이저 하프 + 자동연주 프로그램"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2017/laserharp.jpg"
+        image: "assets/images/sections/projects/2017/laserharp.webp"
         tags: ["2017", "Arduino Uno"]
         duration: "2017년 12월 21일"
         links:
@@ -324,7 +324,7 @@ projects:
         description: "날씨, 미세먼지, 버스 데이터를 공공 api를 통해 불러와 OLED에 한국어로 정보를 띄우고 버튼을 누르면 릴레이를 통해 천장등 On/Off 가능한 IoT 스위치"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2021/iotsw.jpg"
+        image: "assets/images/sections/projects/2021/iotsw.webp"
         tags: ["2021", "Arduino IDE", "ESP8266"]
         duration: "2021년 7월 21 - 8월 18일"
         links:
@@ -334,7 +334,7 @@ projects:
         description: "버스 정류장 데이터를 api를 통해 불러와 OLED에 한국어로 정보를 띄우고 버스 도착 전 진동을 울려주는 기기"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2021/bus.jpg"
+        image: "assets/images/sections/projects/2021/bus.webp"
         tags: ["2021", "Arduino IDE", "ESP-01"]
         duration: "2021년 8월 24-26일"
         links:
@@ -349,7 +349,7 @@ projects:
         description: "AVR 4채널 PWM 레지스터 프로그래밍을 통한 요구르트병 업사이클 조명"
         team: "KimTeddy"
         role: "개인 프로젝트"
-        image: "assets/images/sections/projects/2018/upcycle.jpg"
+        image: "assets/images/sections/projects/2018/upcycle.webp"
         tags: ["2018", "AVR"]
         duration: "2018년 12월"
         links:

@@ -1038,25 +1038,58 @@ class PixelPet extends PhysicsObject {
     }
 
     initMobileTilt() {
-        // Only on touch devices
-        if (!('ontouchstart' in window)) return;
+        // Only on touch-capable mobile devices
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        if (!isTouchDevice) return;
+
+        let hasSensorData = false;
+        let hasOrientationData = false;
+        let orientationBound = false;
+
+        const applyTiltDegrees = (deg) => {
+            if (typeof deg !== 'number' || Number.isNaN(deg)) return;
+            hasSensorData = true;
+            // Small deadzone so the bear stays steady when phone is held level
+            const deadzoned = Math.abs(deg) < 3 ? 0 : deg;
+            const tiltAngle = Math.max(-30, Math.min(30, deadzoned));
+            this._tiltForce = tiltAngle * 0.04; // Gentle sliding
+        };
 
         const handleOrientation = (e) => {
-            // gamma: left-right tilt (-90 to 90)
-            const gamma = e.gamma || 0;
-            // Apply a small force proportional to tilt angle
-            // Clamp to prevent extreme values
-            const tiltAngle = Math.max(-30, Math.min(30, gamma));
-            this._tiltForce = tiltAngle * 0.04; // Gentle sliding
+            if (typeof e.gamma === 'number' && !Number.isNaN(e.gamma)) {
+                hasOrientationData = true;
+                applyTiltDegrees(e.gamma);
+            }
+        };
+
+        // Fallback for Android browsers where deviceorientation is delayed or returns null until tap
+        const handleMotion = (e) => {
+            if (hasOrientationData) return;
+            const acc = e.accelerationIncludingGravity;
+            if (acc && typeof acc.x === 'number' && !Number.isNaN(acc.x)) {
+                // On Android, tilting right yields negative acc.x (-9.8..+9.8 -> ~deg)
+                applyTiltDegrees(-acc.x * 4.5);
+            }
+        };
+
+        const bindSensors = () => {
+            if (orientationBound) {
+                window.removeEventListener('deviceorientation', handleOrientation, true);
+                window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
+                window.removeEventListener('devicemotion', handleMotion, true);
+            }
+            window.addEventListener('deviceorientation', handleOrientation, true);
+            window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+            window.addEventListener('devicemotion', handleMotion, true);
+            orientationBound = true;
         };
 
         const isAndroid = /Android/i.test(navigator.userAgent);
 
-        // iOS 13+ requires permission (show button only for non-Android)
+        // iOS 13+ requires explicit permission (show button only for non-Android)
         if (!isAndroid &&
             typeof DeviceOrientationEvent !== 'undefined' &&
             typeof DeviceOrientationEvent.requestPermission === 'function') {
-            // Create a one-time tap-to-enable prompt
             const enableBtn = document.createElement('button');
             enableBtn.className = 'tilt-enable-btn';
             enableBtn.textContent = '📱 기울기 활성화';
@@ -1067,15 +1100,44 @@ class PixelPet extends PhysicsObject {
                 DeviceOrientationEvent.requestPermission()
                     .then(state => {
                         if (state === 'granted') {
-                            window.addEventListener('deviceorientation', handleOrientation);
+                            bindSensors();
                         }
                     })
                     .catch(console.error);
                 enableBtn.remove();
             }, { once: true });
-        } else if ('DeviceOrientationEvent' in window) {
-            // Android + non-Safari: auto-activate without button
-            window.addEventListener('deviceorientation', handleOrientation);
+        } else if ('DeviceOrientationEvent' in window || 'DeviceMotionEvent' in window) {
+            // Android + non-Safari: bind immediately AND re-wake on first scroll/touchstart if sensor stayed dormant
+            bindSensors();
+
+            // Try Generic Sensor API (GravitySensor) on Android Chrome for zero-gesture startup
+            if (isAndroid && typeof window.GravitySensor === 'function') {
+                try {
+                    const gSensor = new window.GravitySensor({ frequency: 30 });
+                    gSensor.addEventListener('reading', () => {
+                        if (typeof gSensor.x === 'number') {
+                            applyTiltDegrees(-gSensor.x * 4.5);
+                        }
+                    });
+                    gSensor.start();
+                } catch (_) {
+                    // Fallback to DeviceOrientation / DeviceMotion events
+                }
+            }
+
+            const wakeSensors = () => {
+                if (hasSensorData) {
+                    window.removeEventListener('touchstart', wakeSensors, true);
+                    window.removeEventListener('scroll', wakeSensors, true);
+                    document.removeEventListener('visibilitychange', wakeSensors);
+                    return;
+                }
+                bindSensors();
+            };
+
+            window.addEventListener('touchstart', wakeSensors, { passive: true, capture: true });
+            window.addEventListener('scroll', wakeSensors, { passive: true, capture: true });
+            document.addEventListener('visibilitychange', wakeSensors);
         }
     }
 

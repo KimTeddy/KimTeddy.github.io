@@ -181,6 +181,18 @@
             <div class="iot-ins__s" id="iotInsS">클릭: 무선 패킷 전송 · 드래그: 360° 회전 · 스크롤: 스테이지 전환</div>
           </div>
 
+          <div id="iotMobileCard" class="iot-mobile-card" aria-hidden="true">
+            <div class="iot-mobile-card__head">
+              <strong id="iotMobileTitle" class="iot-mobile-card__title"></strong>
+              <button type="button" id="iotMobileClose" class="iot-mobile-card__close" aria-label="설명 닫기">✕</button>
+            </div>
+            <p id="iotMobileDesc" class="iot-mobile-card__desc"></p>
+            <div class="iot-mobile-card__foot">
+              <span id="iotMobileHint" class="iot-mobile-card__hint"></span>
+              <a id="iotMobileLink" class="iot-mobile-card__link" href="#" target="_blank" rel="noopener noreferrer" hidden>제작 블로그 ↗</a>
+            </div>
+          </div>
+
           <div class="iot-dock" role="toolbar" aria-label="3D 인터랙션 액션">
             <button type="button" class="primary" id="iotBtnAction">TEARDOWN<span class="kb"> [SPACE]</span></button>
             <button type="button" id="iotBtnNext">NEXT STAGE ↓</button>
@@ -236,7 +248,7 @@
         <!-- 🎥 Creator (Wide Card) -->
         <div class="card hobby-card hobby-card--wide" data-animate="fade-up" data-delay="1">
           <div class="hobby-card__slideshow hobby-card__slideshow--2">
-            <div class="hobby-card__slide hobby-card__slide--dimmed" style="background-image: url('assets/images/sections/about/hobbies/blog_capture.png')"></div>
+            <div class="hobby-card__slide hobby-card__slide--dimmed" style="background-image: url('assets/images/sections/about/hobbies/blog_capture.webp')"></div>
             <div class="hobby-card__slide hobby-card__slide--dimmed" style="background-image: url('assets/images/sections/about/hobbies/youtube_dark.png')"></div>
           </div>
           <div class="hobby-card__content">
@@ -247,8 +259,8 @@
             <h3 class="hobby-card__title">콘텐츠 크리에이터</h3>
             <p class="hobby-card__desc">'취미는 홈IoT' 블로그와 유튜브 채널 'TeddyElectronics'를 운영하며 지식을 공유합니다.</p>
             <div class="hobby-card__actions">
-              <a href="https://blog.naver.com/teddy_02" target="_blank" class="btn btn--glass">Blog</a>
-              <a href="https://www.youtube.com/@TeddyElectronics" target="_blank" class="btn btn--glass">YouTube</a>
+              <a href="https://blog.naver.com/teddy_02" target="_blank" rel="noopener noreferrer" class="btn btn--glass">Blog</a>
+              <a href="https://www.youtube.com/@TeddyElectronics" target="_blank" rel="noopener noreferrer" class="btn btn--glass">YouTube</a>
             </div>
           </div>
         </div>
@@ -272,7 +284,7 @@
             <h3 class="hobby-card__title">3D 프린팅 & 기구 설계</h3>
             <p class="hobby-card__desc">SOLIDWORKS로 설계하고 Bambulab P2S로 출력합니다.</p>
             <div class="hobby-card__actions">
-              <a href="https://kr.store.bambulab.com/products/p2s" target="_blank" class="btn btn--glass">Equipment</a>
+              <a href="https://kr.store.bambulab.com/products/p2s" target="_blank" rel="noopener noreferrer" class="btn btn--glass">Equipment</a>
             </div>
           </div>
         </div>
@@ -309,7 +321,7 @@
             <h3 class="hobby-card__title">작곡</h3>
             <p class="hobby-card__desc">취미로 곡을 쓰고 SoundCloud에 공유합니다.</p>
             <div class="hobby-card__actions">
-              <a href="https://www.youtube.com/@ComposingTeddy" target="_blank" class="btn btn--glass">Listen</a>
+              <a href="https://www.youtube.com/@ComposingTeddy" target="_blank" rel="noopener noreferrer" class="btn btn--glass">Listen</a>
             </div>
           </div>
         </div>

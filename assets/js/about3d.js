@@ -171,6 +171,7 @@ flat in vec4 vCol;
 in vec4 vLightPos;
 uniform vec3 uCam;
 uniform sampler2D uShadowMap;
+uniform float uShadowInvSize;
 uniform float uLightMode;
 uniform float uFocusY;
 uniform float uAlpha;
@@ -201,19 +202,53 @@ vec3 studioHDRI(vec3 R, float rough){
   return env;
 }
 
+const vec2 POISSON16[16] = vec2[](
+  vec2(-0.94201624, -0.39906216), vec2( 0.94558609, -0.76890725),
+  vec2(-0.09418410, -0.92938870), vec2( 0.34495938,  0.29387760),
+  vec2(-0.91588581,  0.45771432), vec2(-0.81544232, -0.87912464),
+  vec2(-0.38277543,  0.27676845), vec2( 0.97484398,  0.75648379),
+  vec2( 0.44323325, -0.97511554), vec2( 0.53742981, -0.47373420),
+  vec2(-0.26496911, -0.41893023), vec2( 0.79197514,  0.19090188),
+  vec2(-0.24188840,  0.99706507), vec2(-0.81409955,  0.91437590),
+  vec2( 0.19984126,  0.78641367), vec2( 0.14383161, -0.14100790)
+);
+
 float calcShadow(vec4 lp, vec3 N, vec3 L){
   vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
   if(proj.z > 0.998 || proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99) return 1.0;
-  float bias = max(0.0022 * (1.0 - dot(N, L)), 0.0007);
-  vec2 tx = vec2(1.0 / 1024.0);
+  float bias = max(0.0024 * (1.0 - dot(N, L)), 0.0006);
+  float ang = hash21(gl_FragCoord.xy) * 6.2831853;
+  float ca = cos(ang), sa = sin(ang);
+  mat2 rot = mat2(ca, -sa, sa, ca);
+  float rad = uShadowInvSize * 1.65;
   float sh = 0.0;
-  for(int x = -1; x <= 1; x++){
-    for(int y = -1; y <= 1; y++){
-      float d = texture(uShadowMap, proj.xy + vec2(x, y) * tx).r;
-      sh += (proj.z - bias > d) ? 0.0 : 1.0;
-    }
+  for(int i = 0; i < 16; i++){
+    vec2 off = (rot * POISSON16[i]) * rad;
+    float d = texture(uShadowMap, proj.xy + off).r;
+    sh += (proj.z - bias > d) ? 0.0 : 1.0;
   }
-  return sh / 9.0;
+  return sh / 16.0;
+}
+
+float calcArchAO(vec3 wp, vec3 N, bool isWall, bool isFloor){
+  if(uNumLights <= 0 || abs(wp.y) > 1.8) return 1.0;
+  float ao = 1.0;
+  if(isWall && abs(N.y) < 0.5){
+    // Soft floor-to-wall contact AO
+    ao *= mix(0.76, 1.0, smoothstep(0.0, 0.24, wp.y));
+  } else if(isFloor && N.y > 0.7){
+    // Soft perimeter & interior partition wall contact AO on floor
+    float d = min(3.36 - abs(wp.x), 3.36 - abs(wp.z));
+    if(wp.z > 0.35) d = min(d, abs(wp.x - 0.462));
+    if(wp.z < -0.78) d = min(d, abs(wp.x - 0.84));
+    if(wp.x > 0.78) d = min(d, abs(wp.z + 0.84));
+    if(wp.x > 0.40) d = min(d, abs(wp.z - 0.42));
+    ao *= mix(0.68, 1.0, smoothstep(0.0, 0.32, max(0.0, d)));
+  } else if(!isWall && !isFloor && wp.y > -0.02 && wp.y < 0.16){
+    // Grounded furniture contact shadow
+    ao *= mix(0.82, 1.0, smoothstep(0.0, 0.14, wp.y));
+  }
+  return ao;
 }
 
 void main(){
@@ -306,19 +341,64 @@ void main(){
   }
 
   vec3 base = vCol.rgb;
-  bool isWall = matType > 5.5;
-  bool isWood = !isWall && matType > 4.5;
-  bool isMetal = !isWall && !isWood && matType > 0.5;
-  if(isWall){
-    // Snap beveled box normal to crisp flat architectural wall normal (eliminates seams at lintels & corners)
+  bool isVinylFloor = matType > 8.5;
+  bool isTileFloor = !isVinylFloor && matType > 7.5;
+  bool isWoodFloor = !isVinylFloor && !isTileFloor && matType > 6.5;
+  bool isWall = !isVinylFloor && !isTileFloor && !isWoodFloor && matType > 5.5;
+  bool isWood = !isVinylFloor && !isTileFloor && !isWoodFloor && !isWall && matType > 4.5;
+  bool isMetal = !isVinylFloor && !isTileFloor && !isWoodFloor && !isWall && !isWood && matType > 0.5;
+  bool isFloorMat = isVinylFloor || isTileFloor || isWoodFloor;
+  if(isWall || isFloorMat){
+    // Snap beveled box normal to crisp flat architectural normal (eliminates seams at lintels, floor joints & corners)
     vec3 aN = abs(N);
     if(aN.x >= aN.y && aN.x >= aN.z) N = vec3(sign(N.x), 0.0, 0.0);
     else if(aN.y >= aN.x && aN.y >= aN.z) N = vec3(0.0, sign(N.y), 0.0);
     else N = vec3(0.0, 0.0, sign(N.z));
   }
-  float metallic = isMetal ? 0.82 : (isWall ? 0.0 : (isWood ? 0.05 : 0.12));
-  float rough = isMetal ? 0.24 : (isWall ? 0.78 : (isWood ? 0.44 : 0.50));
-  if(isWood){
+  float metallic = isMetal ? 0.82 : ((isWall || isFloorMat) ? 0.0 : (isWood ? 0.05 : 0.12));
+  float rough = isMetal ? 0.24 : (isWall ? 0.80 : (isVinylFloor ? 0.46 : (isTileFloor ? 0.36 : (isWoodFloor ? 0.42 : (isWood ? 0.44 : 0.50)))));
+  if(isVinylFloor){
+    // Warm Korean vinyl/linoleum flooring (장판: smooth seamless matte-satin surface with ultra-subtle grain)
+    float sheetWave = sin(vWP.x * 4.5 + vWP.z * 2.2) * 0.5 + 0.5;
+    float micro = hash21(floor(vWP.xz * 130.0));
+    base *= mix(0.965, 1.025, sheetWave) * (0.98 + micro * 0.035);
+    rough = mix(0.42, 0.52, micro * 0.6 + sheetWave * 0.4);
+  } else if(isWoodFloor){
+    // Regular running-bond (half-staggered) architectural oak wood plank floor (planks along X)
+    float plankRow = floor(vWP.z * 5.2);
+    float rowOff = mod(plankRow, 2.0) * 0.5;
+    float plankCol = floor(vWP.x * 1.15 + rowOff);
+    float plankId = hash21(vec2(plankRow * 1.3, plankCol * 2.1));
+    vec2 fPlank = vec2(fract(vWP.z * 5.2), fract(vWP.x * 1.15 + rowOff));
+    float seamZ = smoothstep(0.0, 0.042, fPlank.x) * smoothstep(0.0, 0.042, 1.0 - fPlank.x);
+    float seamX = smoothstep(0.0, 0.015, fPlank.y) * smoothstep(0.0, 0.015, 1.0 - fPlank.y);
+    float seam = seamX * seamZ;
+    float grain = sin(vWP.x * 14.0 + sin(vWP.z * 26.0) * 0.85) * 0.5 + 0.5;
+    float tone = mix(0.95, 1.05, plankId) * mix(0.96, 1.04, grain);
+    base *= tone * mix(0.70, 1.0, seam);
+    rough = mix(0.36, 0.48, plankId * 0.5 + (1.0 - grain) * 0.5);
+  } else if(isTileFloor){
+    // Matte architectural porcelain tile floor (clean square grid + subtle mineral speckle)
+    vec2 tUv = vWP.xz * 2.35;
+    vec2 tId = floor(tUv);
+    vec2 fT = fract(tUv);
+    float grout = smoothstep(0.0, 0.032, fT.x) * smoothstep(0.0, 0.032, 1.0 - fT.x)
+                * smoothstep(0.0, 0.032, fT.y) * smoothstep(0.0, 0.032, 1.0 - fT.y);
+    float tileVar = hash21(tId);
+    float speckle = hash21(floor(vWP.xz * 95.0));
+    base *= mix(0.94, 1.05, tileVar) * (0.97 + speckle * 0.05);
+    base = mix(base * 0.68, base, grout);
+    rough = mix(0.68, mix(0.30, 0.44, tileVar), grout);
+  } else if(isWall){
+    // Subtle micro-plaster matte wall + architectural baseboard trim along floor line
+    float plaster = hash21(floor(vec2((vWP.x + vWP.z) * 120.0, vWP.y * 120.0)));
+    base *= (0.985 + plaster * 0.025);
+    if(uNumLights > 0 && abs(N.y) < 0.5 && vWP.y > -0.02 && vWP.y < 0.072){
+      float trim = 1.0 - smoothstep(0.056, 0.072, vWP.y);
+      base *= mix(1.0, 0.80, trim);
+      rough = mix(rough, 0.52, trim);
+    }
+  } else if(isWood){
     // Procedural organic wood grain (flowing growth rings + fine fiber streaks)
     float wWarp = sin(vWP.x * 7.5 + vWP.z * 5.2) * 0.45 + sin(vWP.z * 16.0 - vWP.x * 9.0) * 0.15;
     float rings = sin(vWP.x * 26.0 + vWP.z * 14.0 + wWarp * 5.0) * 0.5 + 0.5;
@@ -331,7 +411,7 @@ void main(){
     float grain = hash21(floor(vec2(vWP.x * 140.0, vWP.z * 18.0 + vWP.y * 60.0)));
     rough = clamp(rough + (grain - 0.5) * 0.14, 0.12, 0.50);
     base *= (0.95 + grain * 0.09);
-  } else if(!isWall){
+  } else {
     // Procedural architectural / PCB weave micro-texture
     float weave = sin(vWP.x * 90.0) * sin(vWP.z * 90.0) * 0.5 + 0.5;
     rough = clamp(rough + (weave - 0.5) * 0.12, 0.35, 0.72);
@@ -339,7 +419,8 @@ void main(){
   }
 
   vec3 eDist = abs(vLocal);
-  float edge = isWall ? 0.0 : smoothstep(0.42, 0.495, max(max(eDist.x, eDist.y), eDist.z));
+  float edge = (isWall || isFloorMat) ? 0.0 : smoothstep(0.42, 0.495, max(max(eDist.x, eDist.y), eDist.z));
+  float archAO = calcArchAO(vWP, N, isWall, isFloorMat);
   vec3 R = reflect(-V, N);
   vec3 H = normalize(L1 + V);
   float ndl1 = max(dot(N, L1), 0.0);
@@ -354,8 +435,8 @@ void main(){
 
   // In dark mode on Stage 00, keep base studio lighting restrained so rooms, furniture & shadows stay distinct
   float baseKey = (uNumLights > 0) ? mix(0.42, 0.88, uLightMode) : 1.0;
-  vec3 col = base * (1.0 - metallic) * (hemi * 0.46 + vec3(1.02, 0.99, 0.95) * ndl1 * 0.78 * shF + vec3(0.62, 0.82, 1.0) * ndl2 * 0.20) * baseKey;
-  col += env * F * (metallic * 0.75 + 0.18) * (0.70 + 0.30 * shadow) * mix(0.55, 1.0, baseKey);
+  vec3 col = base * (1.0 - metallic) * (hemi * 0.46 * archAO + vec3(1.02, 0.99, 0.95) * ndl1 * 0.78 * shF * mix(0.75, 1.0, archAO) + vec3(0.62, 0.82, 1.0) * ndl2 * 0.20 * archAO) * baseKey;
+  col += env * F * (metallic * 0.75 + 0.18) * (0.70 + 0.30 * shadow) * archAO * mix(0.55, 1.0, baseKey);
   col += vec3(1.0, 0.99, 0.97) * spec * F * shF * 0.42 * baseKey + edge * F * 0.18 * (0.5 + 0.5 * shadow);
 
   // Real-Time Dynamic 3D Room Point & Analytical Line Lights
@@ -439,6 +520,7 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+uniform vec2 uInvRes;
 uniform float uTime;
 out vec4 outColor;
 float hash12(vec2 p){
@@ -446,21 +528,42 @@ float hash12(vec2 p){
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 sampleFXAA(sampler2D tex, vec2 uv, vec2 px){
+  vec3 rgbM  = texture(tex, uv).rgb;
+  vec3 rgbNW = texture(tex, uv + vec2(-1.0, -1.0) * px).rgb;
+  vec3 rgbNE = texture(tex, uv + vec2( 1.0, -1.0) * px).rgb;
+  vec3 rgbSW = texture(tex, uv + vec2(-1.0,  1.0) * px).rgb;
+  vec3 rgbSE = texture(tex, uv + vec2( 1.0,  1.0) * px).rgb;
+  float lM = luma(rgbM), lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if(lMax - lMin < max(0.04, lMax * 0.11)) return rgbM;
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+  float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+  float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+  dir = clamp(dir * rcpDirMin, vec2(-6.0), vec2(6.0)) * px;
+  vec3 rgbA = 0.5 * (texture(tex, uv + dir * (1.0/3.0 - 0.5)).rgb + texture(tex, uv + dir * (2.0/3.0 - 0.5)).rgb);
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (texture(tex, uv + dir * -0.5).rgb + texture(tex, uv + dir * 0.5).rgb);
+  float lB = luma(rgbB);
+  return (lB < lMin || lB > lMax) ? rgbA : rgbB;
+}
 void main(){
   vec2 c = vUv - 0.5;
   float r2 = dot(c, c);
-  vec2 ca = c * r2 * 0.0065;
+  vec2 ca = c * r2 * 0.0042;
+  vec3 aa = sampleFXAA(uScene, vUv, uInvRes);
   vec3 col = vec3(
-    texture(uScene, vUv + ca).r,
-    texture(uScene, vUv).g,
-    texture(uScene, vUv - ca).b
+    mix(aa.r, texture(uScene, vUv + ca).r, 0.55),
+    aa.g,
+    mix(aa.b, texture(uScene, vUv - ca).b, 0.55)
   );
   col += texture(uBloom, vUv).rgb * 1.12;
   // ACES Filmic Tone Mapping
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   col = pow(clamp(col, 0.0, 1.0), vec3(0.95));
-  col *= 1.0 - r2 * 0.15;
-  col += (hash12(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * (1.7 / 255.0);
+  col *= 1.0 - r2 * 0.14;
+  col += (hash12(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * (1.5 / 255.0);
   outColor = vec4(col, 1.0);
 }`;
 
@@ -497,6 +600,7 @@ void main(){
   const uLVP = gl.getUniformLocation(instProg, 'uLightVP');
   const uCam = gl.getUniformLocation(instProg, 'uCam');
   const uShadowMap = gl.getUniformLocation(instProg, 'uShadowMap');
+  const uShadowInvSize = gl.getUniformLocation(instProg, 'uShadowInvSize');
   const uInstLight = gl.getUniformLocation(instProg, 'uLightMode');
   const uFocusY = gl.getUniformLocation(instProg, 'uFocusY');
   const uAlpha = gl.getUniformLocation(instProg, 'uAlpha');
@@ -515,10 +619,11 @@ void main(){
   const uBlurExtract = gl.getUniformLocation(blurProg, 'uExtract');
   const uCompScene = gl.getUniformLocation(compProg, 'uScene');
   const uCompBloom = gl.getUniformLocation(compProg, 'uBloom');
+  const uCompInvRes = gl.getUniformLocation(compProg, 'uInvRes');
   const uCompTime = gl.getUniformLocation(compProg, 'uTime');
 
-  // --- 2. Framebuffers (1024x1024 Shadow Map + Scene FBO + Half-Res Bloom FBOs) ---
-  const SHADOW_SZ = 1024;
+  // --- 2. Framebuffers (2048x2048 Desktop / 1024x1024 Mobile Soft Shadow Map + Scene FBO + Half-Res Bloom FBOs) ---
+  const SHADOW_SZ = (window.innerWidth <= 900 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) ? 1024 : 2048;
   const shadowTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW_SZ, SHADOW_SZ, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -698,7 +803,7 @@ void main(){
   const geo = makeBox();
   const cylGeo = makeCylinder(28);
   const domeGeo = makeDome(28, 7);
-  const MAX_INST = 920;
+  const MAX_INST = 1500;
   const instData = new Float32Array(MAX_INST * 16);
 
   const instBuf = gl.createBuffer();
@@ -709,7 +814,7 @@ void main(){
   const cylVao = makeInstancedVAO(cylGeo, instBuf);
   const domeVao = makeInstancedVAO(domeGeo, instBuf);
 
-  const MAX_CYL = 32;
+  const MAX_CYL = 64;
   const cylData = new Float32Array(MAX_CYL * 16);
   let nCyl = 0;
   const MAX_DOME = 12;
@@ -2301,9 +2406,10 @@ void main(){
       const pR = 0.11 + lm * 0.72, pG = 0.13 + lm * 0.72, pB = 0.18 + lm * 0.70;
       box(0, yFloor - 0.06, 0, 0, 0, 0, baseW, 0.06, baseW, pR, pG, pB, 0, 0);
 
-      // 4 Room floor zones (Living Room + Display Cabinet corridor fused seamlessly with zero seam line)
+      // 4 Room floor zones (Living room: 90°-rotated oak wood planks, Kitchen: porcelain tile, Bedroom/Small room: warm vinyl 장판)
       for (const rm of ROOMS) {
-        const isLiving = rm.name === '거실' || rm.name === '거실 장식장';
+        const isKitchen = rm.name === '주방';
+        const isVinylRoom = rm.name === '안방' || rm.name === '작은방';
         let x1 = (rm.x - rm.w * 0.5) * HOME_SCALE + 0.03;
         let x2 = (rm.x + rm.w * 0.5) * HOME_SCALE - 0.03;
         let z1 = (rm.z - rm.d * 0.5) * HOME_SCALE + 0.03;
@@ -2311,14 +2417,25 @@ void main(){
         // Fuse Living Room and Display Cabinet corridor seamlessly along x = 1.1 * HOME_SCALE
         if (rm.name === '거실') x2 = 1.1 * HOME_SCALE;
         if (rm.name === '거실 장식장') x1 = 1.1 * HOME_SCALE;
-        const baseR = 0.09 + lm * 0.66, baseG = 0.11 + lm * 0.66, baseB = 0.16 + lm * 0.64;
+        let fR0, fG0, fB0, floorMat;
+        if (isKitchen) {
+          // Warm cool-gray porcelain stone tile
+          fR0 = 0.44 + lm * 0.34; fG0 = 0.45 + lm * 0.34; fB0 = 0.48 + lm * 0.32;
+          floorMat = 8;
+        } else if (isVinylRoom) {
+          // Warm cream-beige Korean vinyl flooring (장판)
+          fR0 = 0.62 + lm * 0.22; fG0 = 0.56 + lm * 0.22; fB0 = 0.47 + lm * 0.20;
+          floorMat = 9;
+        } else {
+          // Living room natural warm oak wood flooring (90°-rotated planks along X)
+          fR0 = 0.54 + lm * 0.24; fG0 = 0.41 + lm * 0.22; fB0 = 0.29 + lm * 0.19;
+          floorMat = 7;
+        }
         box(
           (x1 + x2) * 0.5, yFloor - 0.015, (z1 + z2) * 0.5,
           0, 0, 0, x2 - x1, 0.04, z2 - z1,
-          baseR * 0.84 + rm.col[0] * 0.16,
-          baseG * 0.84 + rm.col[1] * 0.16,
-          baseB * 0.84 + rm.col[2] * 0.16,
-          0, isLiving ? 6 : 0
+          fR0, fG0, fB0,
+          0, floorMat
         );
       }
 
@@ -2398,7 +2515,68 @@ void main(){
         cyl(deskX + deskLegs[i][0], legY, deskZ + deskLegs[i][1], 0.048, legH, 0.048, 0.62, 0.66, 0.72, 0, 1);
       }
 
-      box(0.72 * S, yFloor + 0.64, 3 * S, 0, 0, 0, 0.10, 0.94, 4 * S, 0.07, 0.09, 0.13, 0.03, 0); // Living room 16:9 obsidian TV (1.68 x 0.94)
+      // Small room embedded workstation details (dual monitors, keyboard, oscilloscope, office chair)
+      const deskTopY = yFloor + 0.428;
+      // Dual widescreen monitors angled slightly inward
+      for (const m of [{ x: 5.48 * S, yaw: 0.14 }, { x: 6.56 * S, yaw: -0.14 }]) {
+        const mz = -2.30 * S;
+        box(m.x, deskTopY + 0.012, mz, 0, m.yaw, 0, 0.14, 0.018, 0.11, 0.18, 0.21, 0.26, 0, 1); // Base
+        box(m.x, deskTopY + 0.09, mz + 0.02, 0, m.yaw, 0, 0.032, 0.16, 0.026, 0.22, 0.26, 0.32, 0, 1); // Neck
+        box(m.x, deskTopY + 0.23, mz, 0, m.yaw, 0, 0.42, 0.25, 0.026, 0.09, 0.11, 0.15, 0, 0); // Bezel
+        box(m.x, deskTopY + 0.23, mz - 0.015, 0, m.yaw, 0, 0.39, 0.22, 0.008, 0.08, 0.32, 0.44, 0.32, 0); // Glowing IDE screen
+      }
+      // Mechanical keyboard & mouse
+      box(5.96 * S, deskTopY + 0.014, -2.92 * S, 0, 0, 0, 0.30, 0.022, 0.11, 0.15, 0.18, 0.24, 0.06, 0);
+      box(6.78 * S, deskTopY + 0.012, -2.92 * S, 0, 0, 0, 0.055, 0.02, 0.085, 0.20, 0.24, 0.30, 0.04, 0);
+      // Mini bench oscilloscope / power supply on left desk corner
+      box(4.76 * S, deskTopY + 0.075, -2.42 * S, 0, 0.22, 0, 0.20, 0.14, 0.15, 0.82, 0.85, 0.89, 0, 4);
+      box(4.74 * S, deskTopY + 0.085, -2.50 * S, 0, 0.22, 0, 0.11, 0.075, 0.012, 0.06, 0.85, 0.58, 0.55, 0);
+      // Ergonomic studio office chair facing desk
+      const chX = 6.0 * S, chZ = -4.18 * S;
+      cyl(chX, yFloor + 0.03, chZ, 0.34, 0.035, 0.34, 0.16, 0.18, 0.22, 0, 1); // Caster base
+      cyl(chX, yFloor + 0.13, chZ, 0.045, 0.18, 0.045, 0.26, 0.30, 0.36, 0, 1); // Gas lift
+      box(chX, yFloor + 0.23, chZ, 0, 0, 0, 0.34, 0.05, 0.34, 0.16, 0.19, 0.25, 0, 0); // Cushion seat
+      box(chX, yFloor + 0.44, chZ - 0.15, -0.10, 0, 0, 0.32, 0.38, 0.045, 0.19, 0.22, 0.29, 0, 0); // Backrest
+      box(chX - 0.17, yFloor + 0.33, chZ - 0.02, 0, 0, 0, 0.035, 0.03, 0.22, 0.22, 0.25, 0.32, 0, 1); // Left armrest
+      box(chX + 0.17, yFloor + 0.33, chZ - 0.02, 0, 0, 0, 0.035, 0.03, 0.22, 0.22, 0.25, 0.32, 0, 1); // Right armrest
+
+      // Living room 16:9 obsidian TV + slim walnut TV console underneath
+      box(0.72 * S, yFloor + 0.64, 3 * S, 0, 0, 0, 0.10, 0.94, 4 * S, 0.07, 0.09, 0.13, 0.03, 0);
+      box(0.70 * S, yFloor + 0.09, 3.0 * S, 0, 0, 0, 0.56 * S, 0.12, 4.4 * S, 0.28, 0.19, 0.13, 0, 5); // Slim walnut console
+      box(0.70 * S, yFloor + 0.02, 1.3 * S, 0, 0, 0, 0.46 * S, 0.04, 0.06, 0.16, 0.18, 0.22, 0, 1); // Console leg L
+      box(0.70 * S, yFloor + 0.02, 4.7 * S, 0, 0, 0, 0.46 * S, 0.04, 0.06, 0.16, 0.18, 0.22, 0, 1); // Console leg R
+
+      // Living room low woven rug (flat on oak floor, Roborock rolls smoothly over it)
+      box(-3.9 * S, yFloor + 0.008, 3.2 * S, 0, 0, 0, 3.8 * S, 0.008, 4.6 * S, 0.32 + lm * 0.22, 0.33 + lm * 0.21, 0.36 + lm * 0.19, 0, 0);
+
+      // Roborock S8MaxV Ultra charging / wash dock station against West wall
+      box(-7.52 * S, yFloor + 0.21, 1.0 * S, 0, 0, 0, 0.30, 0.42, 0.38, 0.13, 0.15, 0.19, 0, 0);
+      box(-7.36 * S, yFloor + 0.025, 1.0 * S, 0, 0, 0, 0.16, 0.035, 0.34, 0.20, 0.23, 0.28, 0, 1); // Dock ramp
+      box(-7.36 * S, yFloor + 0.38, 1.0 * S, 0, 0, 0, 0.015, 0.02, 0.12, 0.05, 0.90, 0.66, 0.65, 0); // Dock status LED
+
+      // Living room veranda pleated curtains (flanking the glass doors, catching warm curtain LED glow)
+      for (let p = 0; p < 4; p++) {
+        const pleatX1 = (-7.15 + p * 0.28) * S;
+        const pleatX2 = (0.25 - p * 0.28) * S;
+        const waveZ = (7.54 + (p % 2) * 0.10) * S;
+        box(pleatX1, yFloor + 0.59, waveZ, 0, 0, 0, 0.10, 1.16, 0.08, 0.84, 0.82, 0.78, 0, 6);
+        box(pleatX2, yFloor + 0.59, waveZ, 0, 0, 0, 0.10, 1.16, 0.08, 0.84, 0.82, 0.78, 0, 6);
+      }
+
+      // Master Bedroom — Queen Bed (walnut frame, mattress, duvet, 2 pillows) + Nightstand & warm lamp
+      const bedX = 5.45 * S, bedZ = 5.25 * S;
+      box(7.42 * S, yFloor + 0.34, bedZ, 0, 0, 0, 0.12, 0.68, 3.55 * S, 0.30, 0.21, 0.14, 0, 5); // Walnut headboard
+      box(bedX, yFloor + 0.12, bedZ, 0, 0, 0, 3.95 * S, 0.18, 3.45 * S, 0.34, 0.24, 0.16, 0, 5); // Bed base frame
+      box(bedX + 0.04, yFloor + 0.24, bedZ, 0, 0, 0, 3.72 * S, 0.14, 3.25 * S, 0.90, 0.90, 0.92, 0, 4); // Cream mattress
+      box(bedX - 0.22, yFloor + 0.27, bedZ, 0, 0, 0, 2.55 * S, 0.12, 3.30 * S, 0.28 + lm * 0.16, 0.35 + lm * 0.16, 0.46 + lm * 0.14, 0, 0); // Cozy slate-navy duvet
+      // 2 Plump white pillows
+      box(6.75 * S, yFloor + 0.35, bedZ - 0.72 * S, 0, 0, 0.08, 0.38, 0.11, 0.56, 0.94, 0.94, 0.96, 0, 4);
+      box(6.75 * S, yFloor + 0.35, bedZ + 0.72 * S, 0, 0, 0.08, 0.38, 0.11, 0.56, 0.94, 0.94, 0.96, 0, 4);
+      // Nightstand + warm bedside lamp
+      const nsX = 7.05 * S, nsZ = 2.65 * S;
+      box(nsX, yFloor + 0.18, nsZ, 0, 0, 0, 0.36, 0.34, 0.36, 0.32, 0.23, 0.16, 0, 5);
+      cyl(nsX, yFloor + 0.40, nsZ, 0.09, 0.10, 0.09, 0.68, 0.72, 0.78, 0, 1);
+      cyl(nsX, yFloor + 0.50, nsZ, 0.20, 0.14, 0.20, 1.0, 0.86, 0.64, 0.42, 0);
 
       // Display Cabinet with Interactive Hinged Double Doors (triggered by hovering or selecting door_sensor!)
       const isDoorHov = Boolean(
@@ -2429,8 +2607,19 @@ void main(){
       }
 
       const cabX = 7.32 * HOME_SCALE, cabZ = -0.5 * HOME_SCALE, cabW = 1.36 * HOME_SCALE, cabD = 3.0 * HOME_SCALE;
-      // Cabinet main body
-      box(cabX, yFloor + 0.50, cabZ, 0, 0, 0, cabW, 1.0, cabD, 0.30, 0.22, 0.16, 0, 0);
+      // Cabinet hollow frame (back, top, bottom, side walls) + interior shelves & displayed mini hardware
+      box(cabX + cabW * 0.45, yFloor + 0.50, cabZ, 0, 0, 0, 0.05, 1.0, cabD, 0.26, 0.19, 0.14, 0, 5); // Back panel
+      box(cabX, yFloor + 0.98, cabZ, 0, 0, 0, cabW, 0.05, cabD, 0.32, 0.23, 0.17, 0, 5); // Top cap
+      box(cabX, yFloor + 0.04, cabZ, 0, 0, 0, cabW, 0.08, cabD, 0.28, 0.20, 0.15, 0, 5); // Base plinth
+      box(cabX, yFloor + 0.50, cabZ - cabD * 0.48, 0, 0, 0, cabW, 0.96, 0.05, 0.30, 0.22, 0.16, 0, 5); // Side L
+      box(cabX, yFloor + 0.50, cabZ + cabD * 0.48, 0, 0, 0, cabW, 0.96, 0.05, 0.30, 0.22, 0.16, 0, 5); // Side R
+      // 2 Interior shelves + mini showcased PCB & collectibles visible when door opens!
+      box(cabX, yFloor + 0.36, cabZ, 0, 0, 0, cabW - 0.08, 0.03, cabD - 0.08, 0.40, 0.31, 0.23, 0, 5);
+      box(cabX, yFloor + 0.68, cabZ, 0, 0, 0, cabW - 0.08, 0.03, cabD - 0.08, 0.40, 0.31, 0.23, 0, 5);
+      // Mini showcased items inside cabinet
+      box(cabX - 0.04, yFloor + 0.77, cabZ - 0.26, 0, 0.2, 0, 0.14, 0.14, 0.18, 0.06, 0.58, 0.34, 0.32, 0); // Mini green PCB display
+      cyl(cabX - 0.04, yFloor + 0.78, cabZ + 0.22, 0.13, 0.16, 0.13, 0.85, 0.72, 0.32, 0.15, 1); // Gold trophy miniature
+      box(cabX - 0.04, yFloor + 0.45, cabZ, 0, -0.3, 0, 0.16, 0.14, 0.22, 0.24, 0.62, 0.95, 0.25, 1); // Mini hardware module
       // Two hinged front doors swinging outward around outer hinges (z = cabZ ± cabD*0.5)
       const doorW = cabD * 0.48;
       const hingeX = cabX - cabW * 0.5 - 0.025;
@@ -2438,10 +2627,10 @@ void main(){
       const ca = Math.cos(ang), sa = Math.sin(ang);
       // Left door (hinge at cabZ - cabD * 0.5, swings toward -X / -Z)
       const hZL = cabZ - cabD * 0.5;
-      box(hingeX - sa * doorW * 0.5, yFloor + 0.50, hZL + ca * doorW * 0.5, 0, -ang, 0, 0.045, 0.94, doorW, 0.38, 0.28, 0.20, 0, 0);
+      box(hingeX - sa * doorW * 0.5, yFloor + 0.50, hZL + ca * doorW * 0.5, 0, -ang, 0, 0.045, 0.94, doorW, 0.38, 0.28, 0.20, 0, 5);
       // Right door (hinge at cabZ + cabD * 0.5, swings toward -X / +Z)
       const hZR = cabZ + cabD * 0.5;
-      box(hingeX - sa * doorW * 0.5, yFloor + 0.50, hZR - ca * doorW * 0.5, 0, ang, 0, 0.045, 0.94, doorW, 0.38, 0.28, 0.20, 0, 0);
+      box(hingeX - sa * doorW * 0.5, yFloor + 0.50, hZR - ca * doorW * 0.5, 0, ang, 0, 0.045, 0.94, doorW, 0.38, 0.28, 0.20, 0, 5);
 
       // Kitchen dark-brown walnut dining table (pushed toward x=2 wall with room for right-side chairs)
       const tabX = 0.2 * S, tabZ = -4.5 * S, tabW = 1.8 * S, tabD = 3.0 * S;
@@ -2467,7 +2656,22 @@ void main(){
         }
       }
 
-      box(-6.5 * S, yFloor + 0.20, -7.5 * S, 0, 0, 0, 3 * S, 0.36, 1.0 * S, 0.28, 0.33, 0.40, 0, 0); // Matte steel kitchen sink
+      // Modern Kitchen Counter (base cabinets + stone countertop + stainless sink & faucet + induction + upper cabinets + fridge)
+      box(-6.2 * S, yFloor + 0.18, -7.42 * S, 0, 0, 0, 3.4 * S, 0.36, 1.05 * S, 0.86, 0.87, 0.89, 0, 4); // Matte white base cabinet
+      box(-6.2 * S, yFloor + 0.38, -7.42 * S, 0, 0, 0, 3.46 * S, 0.04, 1.10 * S, 0.24, 0.26, 0.30, 0, 0); // Dark stone countertop
+      // Stainless steel sink basin & gooseneck faucet
+      box(-6.85 * S, yFloor + 0.402, -7.40 * S, 0, 0, 0, 1.15 * S, 0.014, 0.68 * S, 0.58, 0.62, 0.68, 0, 1);
+      cyl(-6.85 * S, yFloor + 0.49, -7.76 * S, 0.032, 0.18, 0.032, 0.82, 0.85, 0.90, 0, 1); // Faucet stem
+      box(-6.85 * S, yFloor + 0.57, -7.64 * S, 0, 0, 0, 0.03, 0.026, 0.12, 0.82, 0.85, 0.90, 0, 1); // Faucet spout
+      // Black glass 2-burner induction cooktop
+      box(-5.35 * S, yFloor + 0.405, -7.40 * S, 0, 0, 0, 0.95 * S, 0.012, 0.66 * S, 0.07, 0.08, 0.11, 0, 0);
+      cyl(-5.55 * S, yFloor + 0.413, -7.40 * S, 0.13, 0.006, 0.13, 0.95, 0.35, 0.22, 0.25, 0);
+      cyl(-5.15 * S, yFloor + 0.413, -7.40 * S, 0.11, 0.006, 0.11, 0.95, 0.35, 0.22, 0.18, 0);
+      // Floating upper wall cabinets above sink_led
+      box(-6.2 * S, yFloor + 0.98, -7.56 * S, 0, 0, 0, 3.4 * S, 0.36, 0.65 * S, 0.90, 0.91, 0.93, 0, 4);
+      // Brushed stainless-steel double-door refrigerator in kitchen corner
+      box(-7.35 * S, yFloor + 0.52, -5.85 * S, 0, 0, 0, 0.95 * S, 1.04, 1.25 * S, 0.72, 0.76, 0.82, 0, 1);
+      box(-6.87 * S, yFloor + 0.52, -5.85 * S, 0, 0, 0, 0.02, 0.98, 0.025, 0.18, 0.20, 0.25, 0, 0); // Door split seam
 
       // Render all 17 real IoT nodes from iot-nodes.yml with damped spring physics!
       const bh = st.chapter === 0 ? st.planeHit : null;
@@ -2501,12 +2705,39 @@ void main(){
         }
 
         if (n.id === 'server') {
-          // Home Assistant Raspberry Pi Master Hub
-          box(n.wx, n.wy, n.wz, 0, t * 0.4, 0, 0.66, 0.36, 0.66, 0.14, 0.19, 0.26, 0.05, 0);
-          box(n.wx, n.wy + 0.24, n.wz, 0, -t * 0.8, 0, 0.44, 0.14, 0.44, 0.04, 0.92, 0.66, 0.75 + n.glow * 0.8, 0);
-          box(n.wx, n.wy - 0.24, n.wz, 0, 0, 0, 0.78, 0.08, 0.78, 0.84, 0.88, 0.93, 0, 1);
+          // Home Assistant Raspberry Pi Master Hub (Aluminum heatsink case + PCB edge + ports + status LEDs)
+          const rYaw = 0.28 + Math.sin(t * 0.45) * 0.14;
+          const cy = Math.cos(rYaw), sy = Math.sin(rYaw);
+          const loc = (lx, ly, lz) => [n.wx + lx * cy + lz * sy, n.wy + ly, n.wz - lx * sy + lz * cy];
+          // Brushed aluminum base & dark matte enclosure
+          box(n.wx, n.wy - 0.14, n.wz, 0, rYaw, 0, 0.72, 0.045, 0.50, 0.78, 0.82, 0.88, 0, 1);
+          box(n.wx, n.wy - 0.03, n.wz, 0, rYaw, 0, 0.68, 0.16, 0.46, 0.13, 0.17, 0.24, 0.03, 0);
+          // Signature Raspberry Pi green PCB rim peeking through chassis
+          box(n.wx, n.wy - 0.095, n.wz, 0, rYaw, 0, 0.70, 0.025, 0.48, 0.06, 0.48, 0.24, 0.06, 0);
+          // 4 CNC aluminum heatsink fins on top
+          for (let f = 0; f < 4; f++) {
+            const fx = -0.16 + f * 0.085;
+            const p = loc(fx, 0.075, -0.02);
+            box(p[0], p[1], p[2], 0, rYaw, 0, 0.042, 0.065, 0.34, 0.72, 0.77, 0.84, 0.04, 1);
+          }
+          // Silver Ethernet + dual USB-A port shields on right side
+          const pEth = loc(0.32, -0.02, -0.11);
+          box(pEth[0], pEth[1], pEth[2], 0, rYaw, 0, 0.09, 0.10, 0.12, 0.84, 0.87, 0.92, 0, 1);
+          const pUsb = loc(0.32, -0.02, 0.09);
+          box(pUsb[0], pUsb[1], pUsb[2], 0, rYaw, 0, 0.09, 0.11, 0.13, 0.80, 0.84, 0.90, 0, 1);
+          // 3 Front hardware status LEDs (PWR red, ACT blinking green, HA mint telemetry)
+          const pLed1 = loc(-0.33, -0.02, -0.12);
+          box(pLed1[0], pLed1[1], pLed1[2], 0, rYaw, 0, 0.025, 0.025, 0.025, 1.0, 0.24, 0.28, 0.95, 0);
+          const actBlink = (Math.sin(t * 9.5) > 0.15) ? 1.0 : 0.18;
+          const pLed2 = loc(-0.33, -0.02, -0.04);
+          box(pLed2[0], pLed2[1], pLed2[2], 0, rYaw, 0, 0.025, 0.025, 0.025, 0.15, 0.98, 0.48, actBlink * 1.05, 0);
+          const pLed3 = loc(-0.33, -0.02, 0.06);
+          box(pLed3[0], pLed3[1], pLed3[2], 0, rYaw, 0, 0.028, 0.028, 0.065, 0.04, 0.94, 0.70, 0.85 + n.glow * 0.9, 0);
+          // Subtle Home Assistant glowing top status bar
+          const pBar = loc(0.18, 0.065, 0.0);
+          box(pBar[0], pBar[1], pBar[2], 0, rYaw, 0, 0.06, 0.032, 0.30, 0.04, 0.92, 0.68, 0.72 + n.glow * 0.85, 0);
         } else if (n.id === 'sensor2') {
-          // PIR Motion Sensor Turret that tracks the 3D cursor!
+          // PIR Motion Sensor — compact matte housing + Fresnel lens dome + cursor-tracking optical head
           let ty = Math.sin(t * 0.9) * 0.6, tp = 0.15;
           if (bh) {
             ty = Math.atan2(bh[0] - n.wx, bh[1] - n.wz);
@@ -2514,9 +2745,11 @@ void main(){
           }
           st.pirYaw += (ty - st.pirYaw) * (1 - Math.exp(-dt * 10));
           st.pirPitch += (tp - st.pirPitch) * (1 - Math.exp(-dt * 10));
-          box(n.wx, n.wy - 0.14, n.wz, 0, 0, 0, 0.40, 0.12, 0.40, 0.20, 0.24, 0.32, 0, 0);
-          box(n.wx, n.wy + 0.06, n.wz, st.pirPitch, st.pirYaw, 0, 0.34, 0.28, 0.34, 0.88, 0.92, 0.96, 0.1, 1);
-          box(n.wx + Math.sin(st.pirYaw) * 0.18, n.wy + 0.06, n.wz + Math.cos(st.pirYaw) * 0.18, st.pirPitch, st.pirYaw, 0, 0.16, 0.16, 0.08, 0.18, 0.78, 1.0, 0.85 + n.glow * 0.6, 0);
+          cyl(n.wx, n.wy - 0.13, n.wz, 0.30, 0.06, 0.30, 0.20, 0.24, 0.30, 0, 1);
+          box(n.wx, n.wy + 0.02, n.wz, st.pirPitch, st.pirYaw, 0, 0.28, 0.24, 0.24, 0.92, 0.94, 0.97, 0.04, 4);
+          // Translucent-look white Fresnel lens dome + cyan active indicator dot
+          dome(n.wx + Math.sin(st.pirYaw) * 0.11, n.wy + 0.01, n.wz + Math.cos(st.pirYaw) * 0.11, 0.18, 0.11, 0.18, 0.78, 0.94, 1.0, 0.55 + n.glow * 0.75, 0);
+          box(n.wx + Math.sin(st.pirYaw) * 0.14, n.wy + 0.12, n.wz + Math.cos(st.pirYaw) * 0.14, st.pirPitch, st.pirYaw, 0, 0.04, 0.025, 0.03, 0.15, 0.82, 1.0, 0.9 + n.glow * 0.6, 0);
         } else if (n.type === 'cylinder_flat') {
           // Roborock S8MaxV Ultra — grounded on floor, following realistic living-room zig-zag cleaning path
           const pA = VAC_PATH[vacState.seg];
@@ -2605,32 +2838,55 @@ void main(){
           cyl(n.wx, n.wy - 0.07, n.wz, 0.34, 0.08, 0.34, 0.16, 0.19, 0.25, 0, 0);
           cyl(n.wx, n.wy + 0.06, n.wz, 0.27, 0.20, 0.27, 0.72, 0.77, 0.84, 0.05, 1);
           box(n.wx + Math.cos(n.spin) * 0.075, n.wy + 0.165, n.wz + Math.sin(n.spin) * 0.075, 0, -n.spin, 0, 0.06, 0.02, 0.024, n.rgb[0], n.rgb[1], n.rgb[2], emBase, 0);
+        } else if (n.id === 'plug') {
+          // Smart Energy-Metering Plug — matte white socket housing + recessed AC outlet + glowing power ring
+          box(n.wx, n.wy, n.wz, 0, 0, 0, 0.28, 0.26, 0.22, 0.92, 0.94, 0.97, 0.03, 4);
+          box(n.wx, n.wy, n.wz + 0.105, 0, 0, 0, 0.18, 0.16, 0.03, 0.16, 0.19, 0.24, 0, 0);
+          // 2 AC socket pin holes + metallic ground clip
+          box(n.wx - 0.042, n.wy, n.wz + 0.122, 0, 0, 0, 0.025, 0.025, 0.015, 0.05, 0.06, 0.08, 0, 0);
+          box(n.wx + 0.042, n.wy, n.wz + 0.122, 0, 0, 0, 0.025, 0.025, 0.015, 0.05, 0.06, 0.08, 0, 0);
+          // Top status power LED bar (warm red/amber energy metering indicator)
+          box(n.wx, n.wy + 0.135, n.wz, 0, 0, 0, 0.14, 0.026, 0.05, n.rgb[0], n.rgb[1], n.rgb[2], emBase + 0.25, 0);
+        } else if (n.id === 'door_sensor') {
+          // Magnetic Reed Door Sensor — 2-piece white sensor + magnet bar
+          box(n.wx, n.wy, n.wz, 0, 0, 0, 0.10, 0.24, 0.12, 0.93, 0.95, 0.98, 0.03, 4);
+          box(n.wx, n.wy, n.wz + 0.11, 0, 0, 0, 0.07, 0.16, 0.065, 0.85, 0.88, 0.92, 0.02, 4);
+          box(n.wx - 0.052, n.wy + 0.07, n.wz, 0, 0, 0, 0.016, 0.036, 0.036, n.rgb[0], n.rgb[1], n.rgb[2], emBase + 0.35, 0);
         } else {
-          // Smart Plug / Door Sensor
+          // Generic Compact IoT Module
           const sc = Math.max(0.24, n.size);
           box(n.wx, n.wy, n.wz, 0, t * 0.5 + n.idx, 0, sc, sc, sc, 0.84, 0.88, 0.93, 0.06, 1);
           box(n.wx, n.wy + sc * 0.55, n.wz, 0, t + n.idx, 0, sc * 0.55, sc * 0.22, sc * 0.55, n.rgb[0], n.rgb[1], n.rgb[2], emBase, 0);
         }
       }
 
-      // Live 3D Bézier MQTT/Wi-Fi telemetry packets
+      // Live 3D Bézier MQTT/Wi-Fi telemetry packets with 3-step glowing comet trail & arrival ripple
       for (let i = homePackets.length - 1; i >= 0; i--) {
         const pk = homePackets[i];
         pk.t += dt * pk.speed;
         if (pk.t >= 1) {
           pk.b.vel += 3.2; pk.b.glow = 1.0;
+          if (!tvTour.active && homeRings.length < 6) {
+            homeRings.push({ x: pk.b.wx, y: Math.max(0.06, pk.b.wy - yFloor), z: pk.b.wz, r: 0.10, life: 0.72 });
+          }
           homePackets.splice(i, 1);
           continue;
         }
-        const u = 1 - pk.t, tt = pk.t;
-        const cx = (pk.a.wx + pk.b.wx) * 0.5;
-        const cy = Math.max(pk.a.wy, pk.b.wy) + 1.15;
-        const cz = (pk.a.wz + pk.b.wz) * 0.5;
-        const px = u * u * pk.a.wx + 2 * u * tt * cx + tt * tt * pk.b.wx;
-        const py = u * u * pk.a.wy + 2 * u * tt * cy + tt * tt * pk.b.wy;
-        const pz = u * u * pk.a.wz + 2 * u * tt * cz + tt * tt * pk.b.wz;
         if (!tvTour.active) {
-          box(px, py, pz, t * 6, t * 7, 0, 0.15, 0.15, 0.15, pk.col[0], pk.col[1], pk.col[2], 1.45, 0);
+          const cx = (pk.a.wx + pk.b.wx) * 0.5;
+          const cy = Math.max(pk.a.wy, pk.b.wy) + 1.15;
+          const cz = (pk.a.wz + pk.b.wz) * 0.5;
+          for (let seg = 0; seg < 4; seg++) {
+            const stT = pk.t - seg * 0.042;
+            if (stT < 0) continue;
+            const u = 1 - stT, tt = stT;
+            const px = u * u * pk.a.wx + 2 * u * tt * cx + tt * tt * pk.b.wx;
+            const py = u * u * pk.a.wy + 2 * u * tt * cy + tt * tt * pk.b.wy;
+            const pz = u * u * pk.a.wz + 2 * u * tt * cz + tt * tt * pk.b.wz;
+            const sz = 0.135 * (1 - seg * 0.20);
+            const em = 1.48 * (1 - seg * 0.24);
+            box(px, py, pz, t * 5 + seg, t * 6, 0, sz, sz, sz, pk.col[0], pk.col[1], pk.col[2], em, 0);
+          }
         }
       }
 
@@ -2841,6 +3097,7 @@ void main(){
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     gl.uniform1i(uShadowMap, 0);
+    gl.uniform1f(uShadowInvSize, 1.0 / SHADOW_SZ);
     gl.bindVertexArray(vao);
     gl.drawElementsInstanced(gl.TRIANGLES, geo.idx.length, gl.UNSIGNED_SHORT, 0, nInst);
 
@@ -2902,6 +3159,7 @@ void main(){
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bloomTex[1]);
     gl.uniform1i(uCompBloom, 1);
+    gl.uniform2f(uCompInvRes, 1.0 / Math.max(1, canvas.width), 1.0 / Math.max(1, canvas.height));
     gl.uniform1f(uCompTime, st.time);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 

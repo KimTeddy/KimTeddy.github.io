@@ -10,13 +10,21 @@
   //   2) 리빌 오버레이에서 트러스·무대조명 구조물 제외 (좁은 화면에서 PCB를 가림)
   const isMobileDevice = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  // 모바일 "화질" 저하 기능 비활성화 — 모바일에서도 PC와 동일한 품질로 렌더링합니다.
-  // false로 고정하면 아래 항목이 전부 PC 설정으로 통일됩니다:
-  //   안티에일리어싱 / 그림자 품질(PCFSoft·1024맵) / 폴리곤 분할 수 /
-  //   리빌 캔버스의 backdrop blur·셰이더 사전컴파일
-  // 원래대로(모바일 저화질) 되돌리려면 아래 두 줄의 주석을 서로 바꾸세요.
-  // const isMobile = isMobileDevice;
-  const isMobile = false;
+  // 기기 성능 정보 기반 적응형 품질 판별 (성능 API 미지원 브라우저는 고화질 기본 유지)
+  // 저사양 판정 시에만 AA·그림자맵(512)·세그먼트 수·DPR을 낮추고,
+  // 플래그십 스마트폰·일반 PC는 기존과 동일한 최고 화질로 렌더링합니다.
+  function detectLowEndDevice() {
+    const hasCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency > 0;
+    const hasMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0;
+    const saveData = Boolean(navigator.connection && navigator.connection.saveData);
+    if (saveData) return true;
+    if (hasCores && navigator.hardwareConcurrency <= 2) return true;
+    if (isMobileDevice && ((hasCores && navigator.hardwareConcurrency <= 4) || (hasMem && navigator.deviceMemory <= 4))) {
+      return true;
+    }
+    return false;
+  }
+  const isMobile = detectLowEndDevice();
 
   const fallbackImg = document.getElementById('pcb-fallback-img');
   const loadingEl = document.getElementById('pcb-loading');
@@ -83,7 +91,16 @@
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile });
     renderer.setClearColor(0x000000, 0);
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    let isSoftwareRenderer = false;
+    try {
+      const glCtx = renderer.getContext();
+      const dbg = glCtx && glCtx.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        const gpuName = String(glCtx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+        isSoftwareRenderer = /SwiftShader|llvmpipe|Software|Microsoft Basic Render/i.test(gpuName);
+      }
+    } catch (_) { /* ignore */ }
+    renderer.setPixelRatio((isMobile || isSoftwareRenderer) ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = true;
@@ -1174,13 +1191,39 @@
   }
 
   var _pcb3dLastTime = 0;
+  var _perfCheckDone = false;
+  var _perfFrameCount = 0;
+  var _perfElapsedMs = 0;
+  var _perfPrevNow = 0;
   function animate() {
     if (!isInView || !revealComplete) {
       animationId = null;
       _pcb3dLastTime = 0;
+      _perfPrevNow = 0;
       return;
     }
     animationId = requestAnimationFrame(animate);
+
+    // 런타임 적응형 DPR 하향: 초기 ~2초간 평균 28fps 미만이면 DPR을 1로 낮춰 프레임 확보
+    if (!_perfCheckDone && renderer && renderer.getPixelRatio() > 1) {
+      const nowPerf = performance.now();
+      if (_perfPrevNow > 0) {
+        const dtPerf = nowPerf - _perfPrevNow;
+        if (dtPerf > 0 && dtPerf < 250) {
+          _perfElapsedMs += dtPerf;
+          _perfFrameCount++;
+          if (_perfElapsedMs >= 2000 && _perfFrameCount >= 20) {
+            const avgFps = (_perfFrameCount * 1000) / _perfElapsedMs;
+            if (avgFps < 28) {
+              renderer.setPixelRatio(1);
+            }
+            _perfCheckDone = true;
+          }
+        }
+      }
+      _perfPrevNow = nowPerf;
+    }
+
     controls.update();
     updateIntroFlight(); // 컨트롤이 계산한 위치를 인트로 비행 경로로 덮어씀
 

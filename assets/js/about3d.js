@@ -20,6 +20,9 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // --- Feature Flags ---
+  const ENABLE_TV_MC_HOTBAR = true; // TV 투어 마인크래프트 인벤토리 바(음소거 토글) 활성화 여부
+
   // --- Stage Metadata ---
   const CHAPTERS = [
     {
@@ -1180,15 +1183,94 @@ void main(){
   const tvScreenEl = $('iotTvScreen');
   const tvIframeEl = $('iotTvIframe');
   const tvCloseEl = $('iotTvClose');
+  const tvRemoteEl = $('iotTvRemote');
+  const tvHotbarEl = $('iotTvHotbar');
+  const tvHotbarLabelEl = $('iotTvHotbarLabel');
+  const tvSlotRemoteEl = $('iotMcSlotRemote');
+  const tvSlotMuteEl = $('iotMcSlotMute');
+  const tvSlotSpeedEl = $('iotMcSlotSpeed');
+  const tvMuteBadgeEl = $('iotMcMuteBadge');
+  const tvSpeedBadgeEl = $('iotMcSpeedBadge');
   const tvTourBtnEl = $('iot-video-btn');
+
+  const TV_PLAYBACK_RATES = [1, 1.25, 1.5, 2];
 
   const tvTour = {
     active: false,
     playing: false,
+    muted: false,
+    rateIdx: 0,
     mix: 0,
     saved: null,
-    timer: 0
+    timer: 0,
+    rateTimers: []
   };
+
+  function sendYtCommand(func, args = '') {
+    if (!tvIframeEl || !tvIframeEl.contentWindow) return;
+    try {
+      tvIframeEl.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        '*'
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  function selectHotbarSlot(slotEl) {
+    if (!ENABLE_TV_MC_HOTBAR) return;
+    [tvSlotRemoteEl, tvSlotMuteEl, tvSlotSpeedEl].forEach((el) => {
+      if (el) el.classList.toggle('mc-slot--selected', el === slotEl);
+    });
+  }
+
+  function syncTvHotbarUI() {
+    if (!ENABLE_TV_MC_HOTBAR) return;
+    const rate = TV_PLAYBACK_RATES[tvTour.rateIdx] || 1;
+    if (tvSlotMuteEl) {
+      tvSlotMuteEl.classList.toggle('is-muted', tvTour.muted);
+      tvSlotMuteEl.setAttribute('aria-pressed', String(tvTour.muted));
+    }
+    if (tvMuteBadgeEl) {
+      tvMuteBadgeEl.textContent = tvTour.muted ? 'OFF' : 'ON';
+    }
+    if (tvSlotSpeedEl) {
+      tvSlotSpeedEl.classList.toggle('is-fast', rate > 1);
+    }
+    if (tvSpeedBadgeEl) {
+      tvSpeedBadgeEl.textContent = `${rate}x`;
+    }
+    if (tvHotbarLabelEl) {
+      const status = tvTour.playing ? '📺 재생 중' : '📺 리모컨 대기';
+      const sound = tvTour.muted ? '🔇 음소거' : '🔊 소리 켜짐';
+      tvHotbarLabelEl.textContent = `${status} · ${sound} · ⚡ ${rate}x`;
+    }
+  }
+
+  function selectRemoteSlotOnly() {
+    if (!ENABLE_TV_MC_HOTBAR || !tvTour.active) return;
+    selectHotbarSlot(tvSlotRemoteEl);
+    syncTvHotbarUI();
+  }
+
+  function toggleTvMute() {
+    if (!ENABLE_TV_MC_HOTBAR || !tvTour.active) return;
+    tvTour.muted = !tvTour.muted;
+    selectHotbarSlot(tvSlotMuteEl);
+    syncTvHotbarUI();
+    if (tvTour.playing) {
+      sendYtCommand(tvTour.muted ? 'mute' : 'unMute');
+    }
+  }
+
+  function cycleTvSpeed() {
+    if (!ENABLE_TV_MC_HOTBAR || !tvTour.active) return;
+    tvTour.rateIdx = (tvTour.rateIdx + 1) % TV_PLAYBACK_RATES.length;
+    selectHotbarSlot(tvSlotSpeedEl);
+    syncTvHotbarUI();
+    if (tvTour.playing) {
+      sendYtCommand('setPlaybackRate', [TV_PLAYBACK_RATES[tvTour.rateIdx]]);
+    }
+  }
 
   const TV_MAX_INDOOR_DIST = TV_FRONT_X - (-8 * HOME_SCALE + 0.30); // Stay strictly inside west outer wall (x = -8 * HOME_SCALE)
 
@@ -1245,24 +1327,77 @@ void main(){
     }
 
     clearTimeout(tvTour.timer);
+    // Do NOT auto-play YouTube immediately (prevents sudden audio).
+    // Show first-person Minecraft hand holding TV remote (+ optional hotbar); video plays only when clicked.
+    if (ENABLE_TV_MC_HOTBAR) {
+      selectHotbarSlot(tvSlotRemoteEl);
+      syncTvHotbarUI();
+    }
     tvTour.timer = setTimeout(() => {
-      if (!tvTour.active) return;
-      tvTour.playing = true;
-      if (tvIframeEl) {
-        tvIframeEl.src = `https://www.youtube.com/embed/${TV_VIDEO_ID}?autoplay=1&rel=0`;
+      if (!tvTour.active || tvTour.playing) return;
+      if (tvRemoteEl) {
+        tvRemoteEl.classList.remove('pressing');
+        tvRemoteEl.classList.add('visible');
+        tvRemoteEl.setAttribute('aria-hidden', 'false');
       }
-      if (tvScreenEl) {
-        tvScreenEl.classList.add('visible');
-        tvScreenEl.setAttribute('aria-hidden', 'false');
+      if (ENABLE_TV_MC_HOTBAR && tvHotbarEl) {
+        tvHotbarEl.classList.add('visible');
+        tvHotbarEl.setAttribute('aria-hidden', 'false');
       }
-    }, 680);
+    }, 480);
+  }
+
+  function playTvFromRemote() {
+    if (!tvTour.active || tvTour.playing) return;
+    tvTour.playing = true;
+    if (tvRemoteEl) {
+      tvRemoteEl.classList.add('pressing');
+    }
+    if (ENABLE_TV_MC_HOTBAR) {
+      selectHotbarSlot(tvSlotRemoteEl);
+      syncTvHotbarUI();
+    }
+    // Load & play YouTube directly inside user click gesture (respects hotbar mute & speed settings)
+    const muteParam = (ENABLE_TV_MC_HOTBAR && tvTour.muted) ? 1 : 0;
+    if (tvIframeEl) {
+      tvIframeEl.src = `https://www.youtube.com/embed/${TV_VIDEO_ID}?autoplay=1&rel=0&enablejsapi=1&mute=${muteParam}`;
+    }
+    if (ENABLE_TV_MC_HOTBAR && tvTour.rateIdx > 0) {
+      tvTour.rateTimers.forEach(clearTimeout);
+      tvTour.rateTimers = [900, 1800, 2800].map((ms) => setTimeout(() => {
+        if (tvTour.active && tvTour.playing) {
+          sendYtCommand('setPlaybackRate', [TV_PLAYBACK_RATES[tvTour.rateIdx]]);
+        }
+      }, ms));
+    }
+    if (tvScreenEl) {
+      tvScreenEl.classList.add('visible');
+      tvScreenEl.setAttribute('aria-hidden', 'false');
+    }
+    clearTimeout(tvTour.timer);
+    tvTour.timer = setTimeout(() => {
+      if (tvRemoteEl) {
+        tvRemoteEl.classList.remove('visible', 'pressing');
+        tvRemoteEl.setAttribute('aria-hidden', 'true');
+      }
+    }, 260);
   }
 
   function exitTvTour() {
     if (!tvTour.active) return;
     clearTimeout(tvTour.timer);
+    tvTour.rateTimers.forEach(clearTimeout);
+    tvTour.rateTimers = [];
     tvTour.active = false;
     tvTour.playing = false;
+    if (tvRemoteEl) {
+      tvRemoteEl.classList.remove('visible', 'pressing');
+      tvRemoteEl.setAttribute('aria-hidden', 'true');
+    }
+    if (tvHotbarEl) {
+      tvHotbarEl.classList.remove('visible');
+      tvHotbarEl.setAttribute('aria-hidden', 'true');
+    }
     if (tvScreenEl) {
       tvScreenEl.classList.remove('visible');
       tvScreenEl.setAttribute('aria-hidden', 'true');
@@ -1284,6 +1419,10 @@ void main(){
   }
 
   if (tvTourBtnEl) tvTourBtnEl.addEventListener('click', enterTvTour);
+  if (tvRemoteEl) tvRemoteEl.addEventListener('click', playTvFromRemote);
+  if (tvSlotRemoteEl) tvSlotRemoteEl.addEventListener('click', selectRemoteSlotOnly);
+  if (tvSlotMuteEl) tvSlotMuteEl.addEventListener('click', toggleTvMute);
+  if (tvSlotSpeedEl) tvSlotSpeedEl.addEventListener('click', cycleTvSpeed);
   if (tvCloseEl) tvCloseEl.addEventListener('click', exitTvTour);
 
   const st = {
@@ -1791,6 +1930,23 @@ void main(){
       e.preventDefault();
       exitTvTour();
       return;
+    }
+    if (tvTour.active && ENABLE_TV_MC_HOTBAR) {
+      if (e.key === '1') {
+        e.preventDefault();
+        selectRemoteSlotOnly();
+        return;
+      }
+      if (e.key === '2' || e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        toggleTvMute();
+        return;
+      }
+      if (e.key === '3') {
+        e.preventDefault();
+        cycleTvSpeed();
+        return;
+      }
     }
     if (!st.inView || tvTour.active) return;
     const tag = document.activeElement && document.activeElement.tagName;

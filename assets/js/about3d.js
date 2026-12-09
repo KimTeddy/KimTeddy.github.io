@@ -137,7 +137,7 @@ uniform mat4 uLightVP;
 out vec3 vWP;
 out vec3 vN;
 out vec3 vLocal;
-out vec4 vCol;
+flat out vec4 vCol;
 out vec4 vLightPos;
 void main(){
   vec4 p = vec4(aPos, 1.0);
@@ -164,7 +164,7 @@ precision highp float;
 in vec3 vWP;
 in vec3 vN;
 in vec3 vLocal;
-in vec4 vCol;
+flat in vec4 vCol;
 in vec4 vLightPos;
 uniform vec3 uCam;
 uniform sampler2D uShadowMap;
@@ -215,7 +215,7 @@ float calcShadow(vec4 lp, vec3 N, vec3 L){
 
 void main(){
   float matType = floor(vCol.a + 0.001);
-  float em = fract(vCol.a) * 1.65;
+  float em = max(0.0, vCol.a - matType) * 1.65;
   vec3 N = normalize(vN);
   vec3 V = normalize(uCam - vWP);
   vec3 L1 = normalize(vec3(0.52, 0.88, 0.46));
@@ -1190,11 +1190,22 @@ void main(){
     timer: 0
   };
 
+  const TV_MAX_INDOOR_DIST = TV_FRONT_X - (-8 * HOME_SCALE + 0.30); // Stay strictly inside west outer wall (x = -8 * HOME_SCALE)
+
   function getTvTargetDist() {
     const w = Math.max(1, stickyEl.clientWidth);
     const h = Math.max(1, stickyEl.clientHeight);
     const asp = w / h;
-    return Math.max(1.64, 2.52 / asp);
+    return Math.min(TV_MAX_INDOOR_DIST, Math.max(1.64, 2.52 / asp));
+  }
+
+  function getTvTargetFov(asp) {
+    const baseFov = 0.74;
+    const dist = getTvTargetDist();
+    // Ensure full 16:9 TV width fits with comfortable margin when camera is clamped indoors on portrait mobile
+    const neededHalfTan = (TV_HALF_W * 1.12) / Math.max(0.25, dist * Math.max(0.35, asp));
+    const neededFov = 2 * Math.atan(neededHalfTan);
+    return Math.min(1.18, Math.max(baseFov, neededFov));
   }
 
   function enterTvTour() {
@@ -1968,7 +1979,9 @@ void main(){
     cam.pos[1] = focusY + Math.sin(cam.pitch) * cam.dist;
     cam.pos[2] = cam.panZ + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
 
-    const vp = mul4(persp(0.74, canvas.width / Math.max(1, canvas.height), 0.15, 95), lookAt(cam.pos, [cam.panX, focusY, cam.panZ]));
+    const asp = canvas.width / Math.max(1, canvas.height);
+    const fovY = 0.74 + (getTvTargetFov(asp) - 0.74) * tvTour.mix;
+    const vp = mul4(persp(fovY, asp, 0.15, 95), lookAt(cam.pos, [cam.panX, focusY, cam.panZ]));
     const lightVP = mul4(ortho(-7.6, 7.6, -7.6, 7.6, 1.0, 28.0), lookAt([6.2, focusY + 10.2, 5.6], [0, focusY, 0]));
     cam.invVP = inv4(vp);
     updateRaycast();

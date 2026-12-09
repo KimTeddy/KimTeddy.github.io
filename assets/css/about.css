@@ -383,27 +383,34 @@ body.light-mode .iot-tip__desc {
   }
 }
 
-/* 3D-Projected Living Room TV Screen Overlay (Cinematic Tour Video) */
+/* 3D-Projected Living Room TV Screen Overlay (Real CSS matrix3d Homography on 3D TV Face) */
 .iot-tv-screen {
   position: absolute;
   top: 0;
   left: 0;
+  width: 960px;
+  height: 540px;
   z-index: 4;
-  border-radius: 6px;
+  transform-origin: 0 0;
+  border-radius: 4px;
   overflow: hidden;
   background: #05060a;
-  box-shadow: 0 0 36px rgba(0, 229, 160, 0.18), 0 12px 36px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 28px rgba(0, 229, 160, 0.16);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity 0.36s ease, visibility 0.36s ease;
-  will-change: transform, width, height, opacity;
+  will-change: transform, opacity;
 }
 
 .iot-tv-screen.visible {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+}
+
+.iot-tv-screen.visible.is-ambient {
+  pointer-events: none;
 }
 
 .iot-tv-screen iframe {

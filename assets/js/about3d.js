@@ -1200,6 +1200,7 @@ void main(){
     playing: false,
     muted: false,
     rateIdx: 0,
+    baseYaw: -Math.PI * 0.5,
     mix: 0,
     saved: null,
     timer: 0,
@@ -1314,7 +1315,8 @@ void main(){
 
     const targetYaw = -Math.PI * 0.5;
     const yawDiff = Math.atan2(Math.sin(targetYaw - cam.yaw), Math.cos(targetYaw - cam.yaw));
-    cam.yawT = cam.yaw + yawDiff;
+    tvTour.baseYaw = cam.yaw + yawDiff;
+    cam.yawT = tvTour.baseYaw;
     cam.pitchT = 0.02;
     cam.distT = getTvTargetDist();
     cam.panXT = TV_FRONT_X;
@@ -1327,12 +1329,25 @@ void main(){
     }
 
     clearTimeout(tvTour.timer);
-    // Do NOT auto-play YouTube immediately (prevents sudden audio).
-    // Show first-person Minecraft hand holding TV remote (+ optional hotbar); video plays only when clicked.
     if (ENABLE_TV_MC_HOTBAR) {
       selectHotbarSlot(tvSlotRemoteEl);
       syncTvHotbarUI();
     }
+    if (tvTour.playing) {
+      // Video is already playing on the 3D TV (ambient mode) -> re-enable interaction & show hotbar
+      if (tvScreenEl) {
+        tvScreenEl.classList.remove('is-ambient');
+        tvScreenEl.classList.add('visible');
+        tvScreenEl.setAttribute('aria-hidden', 'false');
+      }
+      if (ENABLE_TV_MC_HOTBAR && tvHotbarEl) {
+        tvHotbarEl.classList.add('visible');
+        tvHotbarEl.setAttribute('aria-hidden', 'false');
+      }
+      return;
+    }
+    // Do NOT auto-play YouTube immediately (prevents sudden audio).
+    // Show first-person Minecraft hand holding TV remote (+ optional hotbar); video plays only when clicked.
     tvTour.timer = setTimeout(() => {
       if (!tvTour.active || tvTour.playing) return;
       if (tvRemoteEl) {
@@ -1371,6 +1386,7 @@ void main(){
       }, ms));
     }
     if (tvScreenEl) {
+      tvScreenEl.classList.remove('is-ambient');
       tvScreenEl.classList.add('visible');
       tvScreenEl.setAttribute('aria-hidden', 'false');
     }
@@ -1389,7 +1405,6 @@ void main(){
     tvTour.rateTimers.forEach(clearTimeout);
     tvTour.rateTimers = [];
     tvTour.active = false;
-    tvTour.playing = false;
     if (tvRemoteEl) {
       tvRemoteEl.classList.remove('visible', 'pressing');
       tvRemoteEl.setAttribute('aria-hidden', 'true');
@@ -1398,15 +1413,22 @@ void main(){
       tvHotbarEl.classList.remove('visible');
       tvHotbarEl.setAttribute('aria-hidden', 'true');
     }
-    if (tvScreenEl) {
-      tvScreenEl.classList.remove('visible');
-      tvScreenEl.setAttribute('aria-hidden', 'true');
-    }
     if (tvCloseEl) {
       tvCloseEl.classList.remove('visible');
       tvCloseEl.setAttribute('aria-hidden', 'true');
     }
-    if (tvIframeEl) tvIframeEl.src = '';
+    // Keep the video playing right on the 3D TV in ambient mode, muted so it won't disturb 3D exploration
+    if (tvTour.playing) {
+      tvTour.muted = true;
+      sendYtCommand('mute');
+      syncTvHotbarUI();
+      if (tvScreenEl) {
+        tvScreenEl.classList.add('is-ambient');
+      }
+    } else if (tvScreenEl) {
+      tvScreenEl.classList.remove('visible', 'is-ambient');
+      tvScreenEl.setAttribute('aria-hidden', 'true');
+    }
     section.classList.remove('tv-tour-active');
     if (tvTour.saved) {
       cam.yawT = tvTour.saved.yaw;
@@ -1416,6 +1438,7 @@ void main(){
       cam.panZT = tvTour.saved.panZ;
       tvTour.saved = null;
     }
+    syncScrollFromPage();
   }
 
   if (tvTourBtnEl) tvTourBtnEl.addEventListener('click', enterTvTour);
@@ -1535,6 +1558,16 @@ void main(){
   }
 
   function syncScrollFromPage() {
+    if (tvTour.active) {
+      // Keep Stage 00 (Home IoT living room) locked while TV tour is active;
+      // if user scrolls completely past the 3D section, exit TV tour cleanly.
+      st.scrollT = 0;
+      const rect = section.getBoundingClientRect();
+      if (rect.bottom < 140 || rect.top > window.innerHeight - 140) {
+        exitTvTour();
+      }
+      return;
+    }
     if (!isDesktopSticky()) return;
     const rect = section.getBoundingClientRect();
     const navH = 64;
@@ -1732,12 +1765,16 @@ void main(){
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (tvTour.active) {
-      exitTvTour();
-      return;
-    }
     canvas.setPointerCapture(e.pointerId);
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (tvTour.active) {
+      if (activePointers.size === 1) {
+        st.drag = true; st.moved = false;
+        panMode = false;
+        st.dx0 = st.lx = e.clientX; st.dy0 = st.ly = e.clientY;
+      }
+      return;
+    }
     if (activePointers.size === 1) {
       st.drag = true; st.moved = false;
       panMode = (e.button === 2 || e.shiftKey);
@@ -1785,7 +1822,11 @@ void main(){
       canvas.classList.add('dragging');
     }
     if (st.moved) {
-      if (panMode) {
+      if (tvTour.active) {
+        // Allow gentle 3D orbit around the TV so the matrix3d-projected YouTube screen tilts in real 3D
+        cam.yawT = Math.max(tvTour.baseYaw - 0.42, Math.min(tvTour.baseYaw + 0.42, cam.yawT - dx * 0.0055));
+        cam.pitchT = Math.max(-0.14, Math.min(0.32, cam.pitchT + dy * 0.0045));
+      } else if (panMode) {
         applyCameraPan(dx, dy);
       } else {
         cam.yawT -= dx * 0.0075;
@@ -1808,6 +1849,10 @@ void main(){
     panMode = false;
     canvas.classList.remove('dragging');
     if (!st.moved && e.type === 'pointerup') {
+      if (tvTour.active) {
+        exitTvTour();
+        return;
+      }
       updateRaycast();
       const isTouchTap = (e.pointerType === 'touch' || e.pointerType === 'pen' || isMobileView());
       if (st.chapter === 0) {
@@ -1888,6 +1933,7 @@ void main(){
 
   // Shift+Wheel zooms camera without hijacking normal page scroll
   canvas.addEventListener('wheel', (e) => {
+    if (tvTour.active) return;
     if (e.shiftKey || e.ctrlKey) {
       e.preventDefault();
       cam.distT = Math.max(5.5, Math.min(15.5, cam.distT + e.deltaY * 0.0055));
@@ -2024,27 +2070,56 @@ void main(){
     tipEl.classList.add('visible');
   }
 
+  const TV_SCREEN_LOGICAL_W = 960;
+  const TV_SCREEN_LOGICAL_H = 540;
+
+  function computeCssMatrix3d(w, h, x0, y0, x1, y1, x2, y2, x3, y3) {
+    // Exact closed-form 2D projective homography mapping (0,0),(w,0),(0,h),(w,h) -> TL,TR,BL,BR
+    const dx1 = x1 - x3, dx2 = x2 - x3, sx = x0 - x1 + x3 - x2;
+    const dy1 = y1 - y3, dy2 = y2 - y3, sy = y0 - y1 + y3 - y2;
+    const det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(det) < 1e-6) return null;
+    const g = (sx * dy2 - dx2 * sy) / det;
+    const hh = (dx1 * sy - sx * dy1) / det;
+    const a = (x1 - x0 + g * x1) / w;
+    const b = (x2 - x0 + hh * x2) / h;
+    const c = x0;
+    const d = (y1 - y0 + g * y1) / w;
+    const e = (y2 - y0 + hh * y2) / h;
+    const f = y0;
+    const gw = g / w;
+    const hhH = hh / h;
+    return `matrix3d(${a.toFixed(6)},${d.toFixed(6)},0,${gw.toFixed(8)},${b.toFixed(6)},${e.toFixed(6)},0,${hhH.toFixed(8)},0,0,1,0,${c.toFixed(2)},${f.toFixed(2)},0,1)`;
+  }
+
   function updateTvScreenOverlay(vp) {
     if (!tvScreenEl) return;
-    if (!tvTour.active && tvTour.mix < 0.02) return;
-    const corners = [
-      projectToScreen(vp, TV_FRONT_X, TV_Y + TV_HALF_H, TV_Z - TV_HALF_W),
-      projectToScreen(vp, TV_FRONT_X, TV_Y + TV_HALF_H, TV_Z + TV_HALF_W),
-      projectToScreen(vp, TV_FRONT_X, TV_Y - TV_HALF_H, TV_Z + TV_HALF_W),
-      projectToScreen(vp, TV_FRONT_X, TV_Y - TV_HALF_H, TV_Z - TV_HALF_W)
-    ];
-    if (corners.some((c) => !c)) return;
-    const xs = corners.map((c) => c[0]);
-    const ys = corners.map((c) => c[1]);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    const w = Math.max(40, maxX - minX);
-    const h = Math.max(24, maxY - minY);
-    tvScreenEl.style.transform = `translate3d(${minX.toFixed(1)}px, ${minY.toFixed(1)}px, 0)`;
-    tvScreenEl.style.width = `${w.toFixed(1)}px`;
-    tvScreenEl.style.height = `${h.toFixed(1)}px`;
+    if (!tvTour.active && !tvTour.playing && tvTour.mix < 0.02) return;
+    // When in 3D overview (ambient mode), hide TV screen if viewing from behind the TV, switched to Stage 1, or in teardown
+    const frontFacing = cam.pos[0] < TV_FRONT_X - 0.08;
+    const stageVisible = st.scroll < 0.35 && st.teardown < 0.15;
+    if (!tvTour.active && tvTour.playing) {
+      const shouldShow = frontFacing && stageVisible;
+      tvScreenEl.classList.toggle('visible', shouldShow);
+      tvScreenEl.setAttribute('aria-hidden', String(!shouldShow));
+      if (!shouldShow) return;
+    }
+    // Exact 4 corners of the 3D obsidian TV face (TL, TR, BL, BR from living-room viewpoint)
+    const tl = projectToScreen(vp, TV_FRONT_X, TV_Y + TV_HALF_H, TV_Z - TV_HALF_W);
+    const tr = projectToScreen(vp, TV_FRONT_X, TV_Y + TV_HALF_H, TV_Z + TV_HALF_W);
+    const bl = projectToScreen(vp, TV_FRONT_X, TV_Y - TV_HALF_H, TV_Z - TV_HALF_W);
+    const br = projectToScreen(vp, TV_FRONT_X, TV_Y - TV_HALF_H, TV_Z + TV_HALF_W);
+    if (!tl || !tr || !bl || !br) {
+      if (!tvTour.active && tvTour.playing) tvScreenEl.classList.remove('visible');
+      return;
+    }
+    const m3d = computeCssMatrix3d(
+      TV_SCREEN_LOGICAL_W, TV_SCREEN_LOGICAL_H,
+      tl[0], tl[1], tr[0], tr[1], bl[0], bl[1], br[0], br[1]
+    );
+    if (m3d) {
+      tvScreenEl.style.transform = m3d;
+    }
   }
 
   // --- Resize & Visibility Observer ---
@@ -2109,8 +2184,11 @@ void main(){
     const camK = tvTour.active ? (1 - Math.exp(-dt * 5.2)) : ck;
     const targetLight = document.body.classList.contains('light-mode') ? 1 : 0;
     st.lightMix += (targetLight - st.lightMix) * ck;
+    if (tvTour.active) {
+      st.scrollT = 0;
+      cam.distT = getTvTargetDist();
+    }
     st.scroll += (st.scrollT - st.scroll) * ck;
-    if (tvTour.active) cam.distT = getTvTargetDist();
     tvTour.mix += ((tvTour.active ? 1 : 0) - tvTour.mix) * camK;
     cam.yaw += (cam.yawT - cam.yaw) * camK;
     cam.pitch += (cam.pitchT - cam.pitch) * camK;

@@ -1,5 +1,20 @@
-/* theme.js — Dark/Light mode toggle (always starts in dark mode) */
+/* theme.js — Dark/Light mode toggle with cross-page persistence */
 (function() {
+  const STORAGE_KEY = 'teddy-theme';
+
+  function getSavedTheme() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch (_) { /* ignore storage restrictions */ }
+    return 'dark';
+  }
+
+  function saveTheme(theme) {
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch (_) { /* ignore storage restrictions */ }
+  }
 
   function applyTheme(theme) {
     if (theme === 'light') {
@@ -18,6 +33,7 @@
   function toggleTheme(e) {
     const isLight = document.body.classList.contains('light-mode');
     const newTheme = isLight ? 'dark' : 'light';
+    saveTheme(newTheme);
     
     // Respect OS reduced-motion preference (skip white flash & radial clip-path transition)
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,8 +96,7 @@
   }
 
   function init() {
-    // Always start in dark mode — ignore localStorage and system preference
-    applyTheme('dark');
+    applyTheme(getSavedTheme());
 
     document.addEventListener('click', function(e) {
       if (e.target.closest('.theme-toggle')) {
@@ -90,7 +105,13 @@
     });
   }
 
-  // No early light-mode class — always dark on load
+  // Apply saved theme immediately if body exists to prevent dark→light flash on page navigation
+  if (document.body) {
+    applyTheme(getSavedTheme());
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove('light-mode-init');
+    });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

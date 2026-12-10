@@ -35,7 +35,7 @@ body.light-mode #contact-3d-container {
 }
 .spinner {
   width: 40px; height: 40px;
-  border: 3px solid rgba(0, 229, 160, 0.2);
+  border: 3px solid rgba(var(--accent-primary-rgb), 0.2);
   border-top-color: var(--accent-primary);
   border-radius: 50%;
   animation: spin 1s linear infinite;
@@ -93,7 +93,7 @@ body.light-mode .contact-hero__desc {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(0, 229, 160, 0.05); /* subtle accent tint */
+  background: rgba(var(--accent-primary-rgb), 0.05); /* subtle accent tint */
   border: 1px solid rgba(255, 255, 255, 0.05);
   transform: translateZ(-20px); /* Pushed back 20px */
   box-shadow: 0 15px 35px rgba(0,0,0,0.6);
@@ -112,7 +112,7 @@ body.light-mode .contact-card::before {
 .contact-card:hover {
   background: rgba(20, 24, 38, 0.9);
   border-color: var(--accent-primary);
-  box-shadow: 0 0 30px rgba(0, 229, 160, 0.3);
+  box-shadow: 0 0 30px rgba(var(--accent-primary-rgb), 0.3);
 }
 body.light-mode .contact-card:hover {
   background: rgba(255, 255, 255, 0.9);

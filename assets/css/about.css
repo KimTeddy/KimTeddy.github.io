@@ -524,10 +524,10 @@ body.light-mode .strength-row:hover {
 .video-modal__close:hover { opacity: 1; }
 
 .video-trigger:hover {
-  background: rgba(0, 229, 160, 0.15);
+  background: rgba(var(--accent-primary-rgb), 0.15);
   border-color: var(--accent-primary);
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 229, 160, 0.2);
+  box-shadow: 0 8px 25px rgba(var(--accent-primary-rgb), 0.2);
 }
 
 .video-trigger__icon {

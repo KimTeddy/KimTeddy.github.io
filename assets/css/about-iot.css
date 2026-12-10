@@ -88,7 +88,7 @@ body.light-mode .iot-studio {
 body.light-mode .iot-tip {
   background: rgba(255, 255, 255, 0.9);
   color: #111118;
-  border-color: rgba(0, 184, 122, 0.45);
+  border-color: rgba(var(--accent-primary-rgb), 0.45);
   box-shadow: 0 8px 20px rgba(17, 17, 24, 0.12);
 }
 
@@ -148,7 +148,7 @@ body.light-mode .iot-tip__desc {
   border-radius: 4px;
   overflow: hidden;
   background: #05060a;
-  box-shadow: 0 0 28px rgba(0, 229, 160, 0.16);
+  box-shadow: 0 0 28px rgba(var(--accent-primary-rgb), 0.16);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -186,7 +186,7 @@ body.light-mode .iot-tip__desc {
   background: rgba(12, 14, 22, 0.84);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(0, 229, 160, 0.42);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.42);
   color: #f0f0f5;
   font-size: 12.5px;
   font-weight: 700;
@@ -207,7 +207,7 @@ body.light-mode .iot-tip__desc {
 }
 
 .iot-tv-close:hover {
-  background: rgba(0, 229, 160, 0.18);
+  background: rgba(var(--accent-primary-rgb), 0.18);
   border-color: var(--accent-primary);
 }
 
@@ -282,13 +282,13 @@ body.light-mode .iot-tip__desc {
   padding: 8px 14px;
   border-radius: 999px;
   background: rgba(10, 14, 24, 0.9);
-  border: 1px solid rgba(0, 229, 160, 0.5);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.5);
   color: #f3f7ff;
   font-family: var(--font-sans);
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 16px rgba(0, 229, 160, 0.22);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 16px rgba(var(--accent-primary-rgb), 0.22);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: mcHintPulse 2s ease-in-out infinite;
@@ -709,7 +709,7 @@ body.light-mode .iot-chip-btn--accent {
   border: 1px solid rgba(255, 255, 255, 0.35);
   font-weight: 800;
   letter-spacing: 0.02em;
-  box-shadow: 0 6px 22px rgba(0, 229, 160, 0.36), 0 0 0 1px rgba(0, 229, 160, 0.25);
+  box-shadow: 0 6px 22px rgba(var(--accent-primary-rgb), 0.36), 0 0 0 1px rgba(var(--accent-primary-rgb), 0.25);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.18s ease, background 0.2s ease, color 0.2s ease;
 }
 
@@ -718,7 +718,7 @@ body.light-mode .iot-chip-btn--accent {
   position: absolute;
   inset: -3px;
   border-radius: 999px;
-  border: 1.5px solid rgba(0, 229, 160, 0.55);
+  border: 1.5px solid rgba(var(--accent-primary-rgb), 0.55);
   opacity: 0;
   pointer-events: none;
   animation: haCtaPulse 2.6s ease-out infinite;
@@ -766,14 +766,14 @@ body.light-mode .iot-chip-btn--accent {
   transform: translateY(-2px) scale(1.02);
   background: linear-gradient(135deg, #1af2b0 0%, #00d4c2 100%);
   color: #06130e;
-  box-shadow: 0 10px 28px rgba(0, 229, 160, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.45);
+  box-shadow: 0 10px 28px rgba(var(--accent-primary-rgb), 0.52), 0 0 0 1px rgba(255, 255, 255, 0.45);
 }
 
 .iot-chip-btn--ha[aria-expanded="true"] {
   background: var(--studio-dark);
   color: var(--studio-accent);
   border-color: var(--studio-accent);
-  box-shadow: 0 6px 20px rgba(0, 229, 160, 0.25);
+  box-shadow: 0 6px 20px rgba(var(--accent-primary-rgb), 0.25);
 }
 
 .iot-chip-btn--ha[aria-expanded="true"]::after {
@@ -782,7 +782,7 @@ body.light-mode .iot-chip-btn--accent {
 
 .iot-chip-btn--ha[aria-expanded="true"] .ha-cta__icon,
 .iot-chip-btn--ha[aria-expanded="true"] .ha-cta__pill {
-  background: rgba(0, 229, 160, 0.16);
+  background: rgba(var(--accent-primary-rgb), 0.16);
   color: var(--studio-accent);
 }
 
@@ -1319,7 +1319,7 @@ body.light-mode .iot-story__guide li span {
     background: rgba(11, 13, 20, 0.90);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(0, 229, 160, 0.36);
+    border: 1px solid rgba(var(--accent-primary-rgb), 0.36);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     animation: mobileCardIn 0.2s ease;
   }
@@ -1330,7 +1330,7 @@ body.light-mode .iot-story__guide li span {
 
   body.light-mode .iot-mobile-card {
     background: rgba(255, 255, 255, 0.94);
-    border-color: rgba(0, 184, 122, 0.42);
+    border-color: rgba(var(--accent-primary-rgb), 0.42);
     box-shadow: 0 8px 24px rgba(17, 17, 24, 0.14);
   }
 
@@ -1455,7 +1455,7 @@ body.light-mode .iot-story__guide li span {
   -webkit-backdrop-filter: blur(20px);
   border: 2px solid rgba(255, 255, 255, 0.16);
   border-radius: 28px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 229, 160, 0.18) inset;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(var(--accent-primary-rgb), 0.18) inset;
   color: #f0f0f5;
   overflow: hidden;
 }
@@ -1463,7 +1463,7 @@ body.light-mode .iot-story__guide li span {
 body.light-mode .ha-phone__frame {
   background: rgba(248, 250, 253, 0.95);
   border-color: rgba(17, 17, 24, 0.16);
-  box-shadow: 0 20px 48px rgba(17, 17, 24, 0.2), 0 0 0 1px rgba(0, 184, 122, 0.2) inset;
+  box-shadow: 0 20px 48px rgba(17, 17, 24, 0.2), 0 0 0 1px rgba(var(--accent-primary-rgb), 0.2) inset;
   color: #111118;
 }
 
@@ -1625,13 +1625,13 @@ body.light-mode .ha-entity {
 }
 
 .ha-entity.is-on {
-  background: rgba(0, 229, 160, 0.09);
-  border-color: rgba(0, 229, 160, 0.34);
+  background: rgba(var(--accent-primary-rgb), 0.09);
+  border-color: rgba(var(--accent-primary-rgb), 0.34);
 }
 
 body.light-mode .ha-entity.is-on {
-  background: rgba(0, 184, 122, 0.1);
-  border-color: rgba(0, 184, 122, 0.38);
+  background: rgba(var(--accent-primary-rgb), 0.1);
+  border-color: rgba(var(--accent-primary-rgb), 0.38);
 }
 
 .ha-entity__left {
@@ -1657,8 +1657,8 @@ body.light-mode .ha-entity.is-on {
 
 .ha-entity.is-on .ha-entity__bulb {
   opacity: 1;
-  background: var(--bulb-bg, rgba(0, 229, 160, 0.22));
-  box-shadow: 0 0 12px var(--bulb-glow, rgba(0, 229, 160, 0.5));
+  background: var(--bulb-bg, rgba(var(--accent-primary-rgb), 0.22));
+  box-shadow: 0 0 12px var(--bulb-glow, rgba(var(--accent-primary-rgb), 0.5));
 }
 
 .ha-entity__name {

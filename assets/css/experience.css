@@ -114,8 +114,8 @@ body.light-mode .timeline-item::before {
 }
 
 body.light-mode .timeline-item__org {
-  background: rgba(0, 184, 122, 0.08);
-  border-color: rgba(0, 184, 122, 0.25);
+  background: rgba(var(--accent-primary-rgb), 0.08);
+  border-color: rgba(var(--accent-primary-rgb), 0.25);
 }
 
 .timeline-item__name {

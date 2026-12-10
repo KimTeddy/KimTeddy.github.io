@@ -58,7 +58,7 @@
 .pcb-hall__spinner {
   width: 44px;
   height: 44px;
-  border: 2px solid rgba(0, 229, 160, 0.15);
+  border: 2px solid rgba(var(--accent-primary-rgb), 0.15);
   border-top-color: #00e5a0;
   border-radius: 50%;
   animation: pcb-spin 0.9s linear infinite;
@@ -86,7 +86,7 @@
   font-weight: var(--weight-extrabold);
   letter-spacing: -0.02em;
   color: #fff;
-  text-shadow: 0 0 30px rgba(0, 229, 160, 0.35), 0 4px 20px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 30px rgba(var(--accent-primary-rgb), 0.35), 0 4px 20px rgba(0, 0, 0, 0.9);
 }
 .pcb-hall__subheading {
   margin-top: var(--space-2);
@@ -107,8 +107,8 @@
   background: rgba(10, 12, 18, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0, 229, 160, 0.18);
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(0, 229, 160, 0.06);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.18);
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(var(--accent-primary-rgb), 0.06);
   /* Never grow up into the side arrows (centered at 50%, 52px tall):
      bottom gap 32 + arrow half 26 + 16 clearance → 50% - 74px. */
   max-height: calc(50% - 74px);
@@ -187,7 +187,7 @@
 .pcb-hall__arrow--next { right: var(--space-6); }
 .pcb-hall__arrow:hover {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 16px rgba(0, 229, 160, 0.25);
+  box-shadow: 0 0 16px rgba(var(--accent-primary-rgb), 0.25);
   transform: translateY(-50%) scale(1.1);
 }
 
@@ -222,7 +222,7 @@
 .pcb-hall__dot:hover { background: rgba(255, 255, 255, 0.45); }
 .pcb-hall__dot.is-active {
   background: var(--accent-primary);
-  box-shadow: 0 0 10px rgba(0, 229, 160, 0.6);
+  box-shadow: 0 0 10px rgba(var(--accent-primary-rgb), 0.6);
   transform: scale(1.2);
 }
 
@@ -244,7 +244,7 @@
 }
 .pcb-hall__overview:hover {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 16px rgba(0, 229, 160, 0.25);
+  box-shadow: 0 0 16px rgba(var(--accent-primary-rgb), 0.25);
 }
 
 /* ── Control hint (bottom right) ── */

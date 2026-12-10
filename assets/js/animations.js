@@ -71,16 +71,27 @@
       observeAll();
     };
 
-    // Watch for dynamically added [data-animate] nodes and batch per animation frame
+    // Watch for dynamically added [data-animate] nodes OR existing elements
+    // that receive data-animate via JS (e.g. artistic.js initTextReveals), batched per frame
     var mutObs = new MutationObserver(function(mutations) {
       for (var i = 0; i < mutations.length; i++) {
-        var added = mutations[i].addedNodes;
-        for (var j = 0; j < added.length; j++) {
-          collectFromNode(added[j]);
+        var m = mutations[i];
+        if (m.type === 'attributes') {
+          scheduleObserve(m.target);
+        } else {
+          var added = m.addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            collectFromNode(added[j]);
+          }
         }
       }
     });
-    mutObs.observe(document.body, { childList: true, subtree: true });
+    mutObs.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-animate']
+    });
   }
 
   if (document.readyState === 'loading') {

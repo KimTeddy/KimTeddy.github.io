@@ -50,8 +50,13 @@
   function initTextReveals() {
     const targets = document.querySelectorAll('h1, .hero__greeting, .section-title');
     targets.forEach(target => {
-      target.setAttribute('data-animate', 'fade-up');
+      if (!target.hasAttribute('data-animate')) {
+        target.setAttribute('data-animate', 'fade-up');
+      }
     });
+    if (typeof window.reinitAnimations === 'function') {
+      window.reinitAnimations();
+    }
   }
 
   // 3. Custom Cursor

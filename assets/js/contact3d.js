@@ -4,7 +4,7 @@
   const container = document.getElementById('contact-3d-container');
   if (!container || typeof THREE === 'undefined' || typeof THREE.CSS3DRenderer === 'undefined') return;
 
-  const isLightMode = document.body.classList.contains('light-mode');
+  let isLightMode = document.body.classList.contains('light-mode');
   
   const NODES = ['github', 'blog', 'youtube', 'instagram', 'email'];
 
@@ -16,6 +16,7 @@
   let windowHalfX = window.innerWidth / 2;
   let windowHalfY = window.innerHeight / 2;
   let scrollProgress = 0;
+  let contextLost = false;
 
   init();
   animate();
@@ -41,6 +42,15 @@
     rendererWebGL.domElement.style.pointerEvents = 'none'; // Clicks go through to CSS3D
     container.appendChild(rendererWebGL.domElement);
 
+    rendererWebGL.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      contextLost = true;
+    }, false);
+    rendererWebGL.domElement.addEventListener('webglcontextrestored', () => {
+      contextLost = false;
+      syncTheme();
+    }, false);
+
     // 5. CSS3D Renderer
     rendererCSS = new THREE.CSS3DRenderer();
     rendererCSS.setSize(window.innerWidth, window.innerHeight);
@@ -60,6 +70,11 @@
     window.addEventListener('resize', onWindowResize, false);
     document.addEventListener('mousemove', onMouseMove, false);
     window.addEventListener('scroll', onScroll, { passive: true });
+
+    // 9. Real-time Dark/Light Theme Sync
+    const themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    syncTheme();
 
     // Hide Loading Screen
     const loader = document.getElementById('contact-loading');
@@ -120,6 +135,27 @@
     }
   }
 
+  function syncTheme() {
+    isLightMode = document.body.classList.contains('light-mode');
+    if (sceneWebGL && sceneWebGL.fog) {
+      sceneWebGL.fog.color.setHex(isLightMode ? 0xf0f4f8 : 0x050505);
+    }
+    if (particles && particles.material) {
+      particles.material.color.setHex(isLightMode ? 0x5c6b7a : 0x00e5a0);
+    }
+    if (majesticStructures.length > 0 && majesticStructures[0].material) {
+      majesticStructures[0].material.color.setHex(isLightMode ? 0x1e293b : 0x00e5a0);
+      majesticStructures[0].material.opacity = isLightMode ? 0.06 : 0.03;
+    }
+    for (let i = 1; i < majesticStructures.length; i++) {
+      const mat = majesticStructures[i].material;
+      if (mat) {
+        mat.color.setHex(isLightMode ? 0x334155 : 0xffffff);
+        mat.opacity = isLightMode ? (0.04 + (i - 1) * 0.015) : (0.02 + (i - 1) * 0.01);
+      }
+    }
+  }
+
   function createCards() {
     NODES.forEach((id, i) => {
       const cardEl = document.getElementById(`card-${id}`);
@@ -165,15 +201,15 @@
         }
         pos = { x: xOffset, y: yOffset, z: zOffset };
       } else {
-        // Desktop horizontal layout
-        // Scale Y to be tighter on short screens and push the whole set down
+        // Desktop horizontal layout (adapt X spread to narrow/split-screen viewports so outer cards never clip)
         const scaleY = window.innerHeight < 700 ? 0.6 : 1.0;
+        const scaleX = Math.max(0.55, Math.min(1.0, (window.innerWidth - 80) / 1120));
         switch(nodeId) {
-          case 'github': pos = { x: -300, y: 150 * scaleY, z: -100 }; break;
-          case 'blog': pos = { x: 300, y: 200 * scaleY, z: -300 }; break;
+          case 'github': pos = { x: -300 * scaleX, y: 150 * scaleY, z: -100 }; break;
+          case 'blog': pos = { x: 300 * scaleX, y: 200 * scaleY, z: -300 }; break;
           case 'youtube': pos = { x: 0, y: 0 * scaleY, z: 150 }; break;
-          case 'instagram': pos = { x: -400, y: -150 * scaleY, z: 0 }; break;
-          case 'email': pos = { x: 400, y: -100 * scaleY, z: -50 }; break;
+          case 'instagram': pos = { x: -400 * scaleX, y: -150 * scaleY, z: 0 }; break;
+          case 'email': pos = { x: 400 * scaleX, y: -100 * scaleY, z: -50 }; break;
         }
         pos.y -= shortScreenFactor; // shift everything down on short screens
       }
@@ -182,17 +218,19 @@
       cssObject.position.set(pos.x, pos.y, pos.z);
     });
     
-    // Dynamic Z calculation to ensure 1:1 pixel mapping or a comfortable fit
-    // This prevents zooming in too much on large desktop windows, which caused cutoffs.
+    // Dynamic Z calculation considering BOTH viewport height and width (prevents horizontal clipping on split-screen)
     if (isMobile) {
       camera.position.z = 1200; // Pull back slightly for mobile vertical stack
     } else {
-      // Standard formula to make 1 unit at Z=0 exactly 1 pixel in size
       const fovRad = THREE.MathUtils.degToRad(camera.fov / 2);
-      let optimalZ = (window.innerHeight / 2) / Math.tan(fovRad);
-      
-      // Clamp to prevent it from getting too close or too far
-      camera.position.z = Math.max(800, Math.min(optimalZ, 1500));
+      const tanHalfFov = Math.tan(fovRad);
+      const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+      const scaleX = Math.max(0.55, Math.min(1.0, (window.innerWidth - 80) / 1120));
+      const zForHeight = (window.innerHeight / 2) / tanHalfFov;
+      const neededHalfW = 400 * scaleX + 165; // Outer card center + card half-width + parallax margin
+      const zForWidth = neededHalfW / (tanHalfFov * aspect);
+
+      camera.position.z = Math.max(800, Math.min(Math.max(zForHeight, zForWidth), 1650));
     }
   }
 
@@ -282,7 +320,9 @@
       }
     });
 
-    rendererWebGL.render(sceneWebGL, camera);
+    if (!contextLost) {
+      rendererWebGL.render(sceneWebGL, camera);
+    }
     rendererCSS.render(sceneCSS, camera);
   }
 })();

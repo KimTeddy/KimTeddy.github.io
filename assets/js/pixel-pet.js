@@ -18,6 +18,9 @@ class PhysicsObject {
         this.friction = 0.98;
         this.bounce = 0.5;
         this.isGrounded = false;
+        this.groundedCard = null;
+        this.groundAngle = 0;
+        this.groundScale = 1;
         this.isHangingSubtitle = false;
         this.hangSubtitleTimer = 0;
         this.hangSwingPhase = 0;
@@ -444,6 +447,7 @@ class PhysicsObject {
             this.vx *= -this.bounce;
         }
 
+        const prevGroundedCard = this.groundedCard;
         const cards = this.dropThroughTimer > 0
             ? []
             : Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project, footer, .footer'));
@@ -452,40 +456,62 @@ class PhysicsObject {
         let bestGroundY = Infinity;
         let groundSlopeForce = 0;
         let bestGroundIsFooter = false;
+        let bestGroundCard = null;
+        let bestGroundAngle = 0;
+        let bestGroundScale = 1;
 
         for (let card of cards) {
             const rect = card.getBoundingClientRect();
-            const cardTop = rect.top + window.scrollY;
-            const cardLeft = rect.left + window.scrollX;
-            const cardRight = cardLeft + rect.width;
             const isFooter = card.matches('footer, .footer');
+            const edge = this.getCardTopEdge(card, rect);
+            const cardLeft = edge.leftX;
+            const cardRight = edge.rightX;
+            const cardTop = rect.top + window.scrollY;
             const borderRadius = isFooter ? 0 : 24;
 
             // Use pet's center to determine grounding. 
             // This prevents sticking in gaps between rounded corners of adjacent cards.
             if (petCenterX >= cardLeft && petCenterX <= cardRight) {
-                let effectiveTop = cardTop;
+                const span = Math.max(1, cardRight - cardLeft);
+                const u = (petCenterX - cardLeft) / span;
+                const surfaceY = edge.leftY + (edge.rightY - edge.leftY) * u;
+                let effectiveTop = surfaceY;
 
                 // Corner logic (skip for flat full-width footer)
                 if (borderRadius > 0) {
                     if (petCenterX < cardLeft + borderRadius) {
                         const dx = (cardLeft + borderRadius) - petCenterX;
-                        effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
+                        effectiveTop = surfaceY + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
                     } else if (petCenterX > cardRight - borderRadius) {
                         const dx = petCenterX - (cardRight - borderRadius);
-                        effectiveTop = cardTop + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
+                        effectiveTop = surfaceY + (borderRadius - Math.sqrt(Math.max(0, borderRadius * borderRadius - dx * dx)));
                     }
                 }
 
-                if (this.y + this.height >= effectiveTop &&
-                    this.y + this.height <= effectiveTop + 25 &&
+                // When already standing on this card, allow wider vertical tracking so
+                // sudden 3D hover tilt stays locked under the pet's feet.
+                const wasOnThisCard = (prevGroundedCard === card) && this.vy >= 0 && this.vy <= 4;
+                const minFootY = wasOnThisCard ? effectiveTop - 36 : effectiveTop;
+                const maxFootY = wasOnThisCard ? effectiveTop + 44 : effectiveTop + 25;
+
+                if (this.y + this.height >= minFootY &&
+                    this.y + this.height <= maxFootY &&
                     this.vy >= 0) {
                     
                     if (effectiveTop < bestGroundY) {
                         bestGroundY = effectiveTop;
                         bestGroundIsFooter = isFooter;
+                        bestGroundCard = card;
+                        bestGroundAngle = edge.angle;
+                        // Keep minimum size at 1.0 (never shrink distant side), and enlarge
+                        // proportionally as the tilted edge comes closer to the viewer.
+                        const invScale = (1 - u) / edge.leftScale + u / edge.rightScale;
+                        const rawScale = invScale > 0 ? (1 / invScale) : 1;
+                        const baseScale = Math.min(1, edge.leftScale, edge.rightScale);
+                        const nearDelta = Math.max(0, rawScale - baseScale);
+                        bestGroundScale = Math.min(1.45, 1 + nearDelta * 1.8);
                         // Apply slope push if on rounded corner
-                        if (effectiveTop > cardTop) {
+                        if (effectiveTop > surfaceY) {
                             const side = (petCenterX < cardLeft + borderRadius) ? -1 : 1;
                             groundSlopeForce = side * 0.4;
                         } else {
@@ -537,11 +563,23 @@ class PhysicsObject {
             }
         }
 
+        const smooth = Math.min(1, 0.22 * this._dt);
         if (this.isGrounded) {
             this.y = bestGroundY - this.height;
             this.vy = 0;
             this.vx += groundSlopeForce * this._dt;
             this.isOnFooter = bestGroundIsFooter;
+            this.groundedCard = bestGroundCard;
+            this.groundAngle += (bestGroundAngle - this.groundAngle) * smooth;
+            this.groundScale += (bestGroundScale - this.groundScale) * smooth;
+            if (Math.abs(this.groundAngle) < 0.001 && bestGroundAngle === 0) this.groundAngle = 0;
+            if (Math.abs(this.groundScale - 1) < 0.002 && bestGroundScale === 1) this.groundScale = 1;
+        } else {
+            this.groundedCard = null;
+            this.groundAngle += (0 - this.groundAngle) * smooth;
+            this.groundScale += (1 - this.groundScale) * smooth;
+            if (Math.abs(this.groundAngle) < 0.001) this.groundAngle = 0;
+            if (Math.abs(this.groundScale - 1) < 0.002) this.groundScale = 1;
         }
 
         const viewportBottom = window.scrollY + window.innerHeight;
@@ -551,7 +589,74 @@ class PhysicsObject {
             if (Math.abs(this.vy) < 1) this.vy = 0;
             this.isGrounded = true;
             this.isOnFooter = false;
+            this.groundedCard = null;
+            this.groundAngle += (0 - this.groundAngle) * smooth;
+            this.groundScale += (1 - this.groundScale) * smooth;
         }
+    }
+
+    // Project a 3D-tilted card's top edge (TL → TR) into document coordinates so the pet
+    // stands flush on the slanted border instead of floating on the AABB rect.top.
+    getCardTopEdge(card, rect) {
+        const scrollX = window.scrollX;
+        const scrollY = window.scrollY;
+        const tilt = card._tiltState;
+        if (!tilt || (Math.abs(tilt.rx) < 0.02 && Math.abs(tilt.ry) < 0.02)) {
+            const s = (tilt && tilt.scale) ? tilt.scale : 1;
+            return {
+                leftX: rect.left + scrollX,
+                leftY: rect.top + scrollY,
+                rightX: rect.right + scrollX,
+                rightY: rect.top + scrollY,
+                leftScale: s,
+                rightScale: s,
+                angle: 0
+            };
+        }
+
+        const cardScale = tilt.scale || 1;
+        const hw = (card.offsetWidth || rect.width) * 0.5 * cardScale;
+        const hh = (card.offsetHeight || rect.height) * 0.5 * cardScale;
+        const rx = (tilt.rx || 0) * Math.PI / 180;
+        const ry = (tilt.ry || 0) * Math.PI / 180;
+        const cosX = Math.cos(rx), sinX = Math.sin(rx);
+        const cosY = Math.cos(ry), sinY = Math.sin(ry);
+        const p = tilt.p || 1000;
+
+        const project = (lx, ly) => {
+            // CSS transform order: perspective(p) rotateX(rx) rotateY(ry) scale3d(s)
+            const x1 = lx * cosY;
+            const z1 = -lx * sinY;
+            const y2 = ly * cosX - z1 * sinX;
+            const z2 = ly * sinX + z1 * cosX;
+            const k = p / Math.max(10, p - z2);
+            return { x: x1 * k, y: y2 * k, k };
+        };
+
+        const tl = project(-hw, -hh);
+        const tr = project(hw, -hh);
+        const bl = project(-hw, hh);
+        const br = project(hw, hh);
+
+        const minX = Math.min(tl.x, tr.x, bl.x, br.x);
+        const minY = Math.min(tl.y, tr.y, bl.y, br.y);
+        const originX = (rect.left + scrollX) - minX;
+        const originY = (rect.top + scrollY) - minY;
+
+        const leftX = originX + tl.x;
+        const leftY = originY + tl.y;
+        const rightX = originX + tr.x;
+        const rightY = originY + tr.y;
+
+        return {
+            leftX,
+            leftY,
+            rightX,
+            rightY,
+            leftScale: tl.k * cardScale,
+            rightScale: tr.k * cardScale,
+            angle: Math.atan2(rightY - leftY, Math.max(1, rightX - leftX))
+        };
     }
 
     applyPosition() {
@@ -559,8 +664,9 @@ class PhysicsObject {
         this.el.style.top = `${this.y}px`;
         if (this.bubbleEl) {
             const docWidth = document.documentElement.clientWidth;
+            const s = this.groundScale || 1;
             const bubbleX = Math.max(36, Math.min(docWidth - 36, this.x + this.width / 2));
-            const bubbleY = this.y - 7;
+            const bubbleY = this.y + this.height * (1 - s) - 7;
             this.bubbleEl.style.left = `${bubbleX}px`;
             this.bubbleEl.style.top = `${bubbleY}px`;
         }
@@ -1455,10 +1561,21 @@ class PixelPet extends PhysicsObject {
             }
         }
 
-        // Flip
-        if (Math.abs(this.vx) > 0.1) {
-            const scaleX = this.vx > 0 ? 1 : -1;
-            this.el.style.transform = `scaleX(${scaleX})`;
+        // Flip, tilt, and perspective-scale to match the 3D-tilted card depth
+        const faceDir = Math.abs(this.vx) > 0.1 ? (this.vx > 0 ? 1 : -1) : (this.lastFaceDir || 1);
+        const tiltDeg = (this.isGrounded && Math.abs(this.groundAngle) > 0.002)
+            ? (this.groundAngle * 180 / Math.PI)
+            : 0;
+        const depthScale = this.groundScale || 1;
+        const hasScale = Math.abs(depthScale - 1) > 0.002;
+        if (tiltDeg !== 0 || hasScale) {
+            const sx = (faceDir * depthScale).toFixed(3);
+            const sy = depthScale.toFixed(3);
+            this.el.style.transform = tiltDeg !== 0
+                ? `rotate(${tiltDeg.toFixed(2)}deg) scale(${sx}, ${sy})`
+                : `scale(${sx}, ${sy})`;
+        } else {
+            this.el.style.transform = `scaleX(${faceDir})`;
         }
     }
 }

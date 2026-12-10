@@ -10,7 +10,8 @@
     background-size: 128px 128px;
     background-repeat: no-repeat;
     filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
-    will-change: left, top, background-position;
+    transform-origin: 50% 100%;
+    will-change: left, top, background-position, transform;
 }
 
 /* Animations based on 4x4 grid */

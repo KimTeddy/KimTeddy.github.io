@@ -522,8 +522,10 @@
 
         const rotateX = state.currentX;
         const rotateY = state.currentY;
+        const scale = state.isHovered ? 1.01 : 1;
 
-        card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(${state.isHovered ? 1.01 : 1}, ${state.isHovered ? 1.01 : 1}, ${state.isHovered ? 1.01 : 1})`;
+        card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(${scale}, ${scale}, ${scale})`;
+        card._tiltState = { rx: rotateX, ry: rotateY, scale: scale, p: 1000 };
         
         // Sync shine with the smoothed rotation
         const shineX = 50 + (rotateY * 4);

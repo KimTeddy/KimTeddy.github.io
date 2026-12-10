@@ -6,7 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Mini Curling Game — Verilog로 프로그래밍한 ZedBoard 기반 컬링 게임 프로젝트">
   <meta property="og:title" content="Mini Curling Game">
-  <meta property="og:description" content="FPGA와 Verilog를 활용한 컬링 게임: 점수 계산, 색상 12BIT 확장 및 그래픽 출력">  <meta property="og:type" content="article">
+  <meta property="og:description" content="FPGA와 Verilog를 활용한 컬링 게임: 점수 계산, 색상 12BIT 확장 및 그래픽 출력">
+  <meta property="og:type" content="article">
   <meta property="og:image" content="https://kimteddy.github.io/assets/images/sections/projects/2023/curling.jpg">
   <meta property="og:url" content="https://kimteddy.github.io/projects/curling.html">
 
@@ -20,6 +21,26 @@
   <link rel="stylesheet" href="../assets/css/globals.css">
   <link rel="stylesheet" href="../assets/css/components.css">
   <link rel="stylesheet" href="../assets/css/project-detail.css">
+  <style>
+    .curling-step-thumb {
+      aspect-ratio: 4 / 3;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: #0d1117;
+      margin-bottom: 1rem;
+    }
+    .curling-step-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .project-card:hover .curling-step-thumb img {
+      transform: scale(1.04);
+    }
+  </style>
 </head>
 
 <body>
@@ -101,8 +122,47 @@
       </div>
     </section>
 
-    <!-- ===== Overview ===== -->
+    <!-- ===== Demo Videos ===== -->
     <section class="project-section project-section--alt">
+      <div class="project-section__header">
+        <p class="project-section__label">Demo Videos</p>
+        <h2 class="project-section__title">시연 영상</h2>
+        <p class="project-section__desc">ZedBoard와 PMOD 키패드로 구현한 Mini Curling Game의 실제 작동 및 충돌·점수 알고리즘 시연 영상입니다.</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.75rem; max-width: var(--container-max); margin: 0 auto;">
+        <div class="project-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+          <div style="aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-subtle); background: #000;">
+            <iframe width="100%" height="100%" src="https://www.youtube.com/embed/kMXLUSBVb8M" title="Mini Curling Game 작동 영상"
+              loading="lazy"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen></iframe>
+          </div>
+          <div>
+            <h3 class="project-card__title" style="margin-bottom: 0.35rem;">🎮 전체 게임 작동 영상</h3>
+            <p class="project-card__desc">PMOD 키패드 조작, 스톤 투구, 파워 게이지 및 브룸 스위핑 실제 플레이 시연</p>
+          </div>
+        </div>
+        <div class="project-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+          <div style="aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-subtle); background: #000;">
+            <iframe width="100%" height="100%" src="https://www.youtube.com/embed/TDfz1sOkxdo" title="Mini Curling Game 충돌 및 점수 알고리즘 영상"
+              loading="lazy"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen></iframe>
+          </div>
+          <div>
+            <h3 class="project-card__title" style="margin-bottom: 0.35rem;">💥 충돌 및 점수 알고리즘 영상</h3>
+            <p class="project-card__desc">스톤 간 충돌 물리 판정과 과녁 중심 거리 기반 자동 점수 계산 로직 시연</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Overview ===== -->
+    <section class="project-section">
       <div class="project-section__header">
         <p class="project-section__label">Overview</p>
         <h2 class="project-section__title">게임 진행 프로세스</h2>
@@ -110,40 +170,52 @@
       </div>
       <div class="project-overview">
         <div class="project-card">
-          <span class="project-card__icon">🏁</span>
-          <h3 class="project-card__title">1. 세트 시작 & 스톤 세팅</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step1-setup.jpg" alt="세트 시작 및 PMOD 키패드 스톤 세팅 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">🏁 1. 세트 시작 & 스톤 세팅</h3>
           <p class="project-card__desc">키패드 1번을 눌러 게임을 시작하면 스톤이 좌우 왕복 이동을 시작합니다. 키패드 2번을 통해 시작 위치와 스핀 방향을 확정합니다.</p>
         </div>
         <div class="project-card">
-          <span class="project-card__icon">⚡</span>
-          <h3 class="project-card__title">2. 파워 게이지 제어</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step2-power.jpg" alt="하단 파워 게이지 충전 및 투구 세기 제어 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">⚡ 2. 파워 게이지 제어</h3>
           <p class="project-card__desc">위치 설정 후 하단 파워 게이지가 좌우로 움직이며, 키패드 3번을 눌러 지시계를 멈춘 곳의 위치가 스톤의 초기 속력(파워)이 됩니다.</p>
         </div>
         <div class="project-card">
-          <span class="project-card__icon">🧹</span>
-          <h3 class="project-card__title">3. 스위핑 조작 (브룸)</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step3-sweeping.jpg" alt="PMOD 키패드 B 버튼 스위핑 조작 및 하우스 진입 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">🧹 3. 스위핑 조작 (브룸)</h3>
           <p class="project-card__desc">이동 중 키패드 A/B를 연타하면 직진 방향 마찰력 감소 또는 스핀 방향 변화를 줍니다. 횟수 제한과 정지 상태 미작동 로직이 반영되었습니다.</p>
         </div>
         <div class="project-card">
-          <span class="project-card__icon">💥</span>
-          <h3 class="project-card__title">4. 물리 및 충돌 판정</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step4-collision.jpg" alt="다중 스톤 충돌 물리 판정 및 반발 궤적 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">💥 4. 물리 및 충돌 판정</h3>
           <p class="project-card__desc">스톤이 벽에 부딪히거나 다른 스톤과 충돌 시 반발하며 튕겨나가며, 수직 충돌 시 정지하는 디테일한 물리 알고리즘을 적용했습니다.</p>
         </div>
         <div class="project-card">
-          <span class="project-card__icon">🎯</span>
-          <h3 class="project-card__title">5. 과녁 점수 계산</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step5-scoring.jpg" alt="과녁 중심 거리 순위 기반 자동 점수 계산 알고리즘 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">🎯 5. 과녁 점수 계산</h3>
           <p class="project-card__desc">모든 스톤 정지 후, 컬링 룰에 기반한 점수 계산 알고리즘(거리 비교 모듈)을 통해 과녁 중심에 가장 가까운 팀에 점수를 부여합니다.</p>
         </div>
         <div class="project-card">
-          <span class="project-card__icon">🔄</span>
-          <h3 class="project-card__title">6. 다음 세트 (FSM)</h3>
+          <div class="curling-step-thumb">
+            <img src="../assets/projects/curling/images/step6-next-set.jpg" alt="세트 종료 후 NEXT GAME Keep On / Reset On 선택 화면" loading="lazy">
+          </div>
+          <h3 class="project-card__title">🔄 6. 다음 세트 (FSM)</h3>
           <p class="project-card__desc">3세트로 구성된 게임 스테이트를 관리하며 키패드 D/F를 통해 점수를 이어가거나 완전 초기화할 수 있습니다.</p>
         </div>
       </div>
     </section>
 
     <!-- ===== Code Architecture ===== -->
-    <section class="project-section">
+    <section class="project-section project-section--alt">
       <div class="project-section__header">
         <p class="project-section__label">Architecture</p>
         <h2 class="project-section__title">하드웨어 코드 아키텍처</h2>
@@ -209,7 +281,7 @@
     </section>
 
     <!-- ===== Team ===== -->
-    <section class="project-section project-section--alt">
+    <section class="project-section">
       <div class="project-section__header">
         <p class="project-section__label">Team</p>
         <h2 class="project-section__title">팀원 및 역할</h2>

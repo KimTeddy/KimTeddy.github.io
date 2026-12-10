@@ -33,6 +33,7 @@
   let pcbModel = null;
   let animationId = null;
   let isInView = false;
+  let contextLost = false;
   let revealComplete = false;
   let turntableGroup; // Group for PCB and floor to rotate together
 
@@ -106,6 +107,27 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
+
+    // Handle GPU context loss gracefully (pause loop + show fallback, resume on restore)
+    let ctxNotice = null;
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      contextLost = true;
+      if (animationId) { cancelAnimationFrame(animationId); animationId = null; }
+      if (fallbackImg) fallbackImg.style.display = 'block';
+      if (!ctxNotice) {
+        ctxNotice = document.createElement('div');
+        ctxNotice.style.cssText = 'position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:6px 14px;border-radius:999px;background:rgba(10,12,20,0.85);color:#f3f7ff;font-size:12px;border:1px solid rgba(0,229,160,0.4);pointer-events:none;';
+        ctxNotice.textContent = '3D 그래픽 복구 중…';
+        container.appendChild(ctxNotice);
+      }
+    }, false);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      contextLost = false;
+      if (fallbackImg) fallbackImg.style.display = 'none';
+      if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
+      if (isInView && revealComplete && !animationId) animate();
+    }, false);
 
     // Controls (disabled during reveal)
     controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -1196,7 +1218,7 @@
   var _perfElapsedMs = 0;
   var _perfPrevNow = 0;
   function animate() {
-    if (!isInView || !revealComplete) {
+    if (!isInView || !revealComplete || contextLost) {
       animationId = null;
       _pcb3dLastTime = 0;
       _perfPrevNow = 0;

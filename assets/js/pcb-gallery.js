@@ -29,6 +29,9 @@
   }
 
   const isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isLowEnd = isMobile ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
   // ── Exhibit constants ──
   const PEDESTAL_TOP_Y = 1.41;     // top surface of pedestal
@@ -38,6 +41,29 @@
   const CHORD = 3.4;               // distance between neighboring pedestals
   const MAX_SPREAD = Math.PI * 1.15; // pedestals never wrap further than ~207°
   const MAX_LOADED = isMobile ? 5 : 10; // LRU cap for simultaneously loaded GLBs
+
+  // ── Shared geometries & loaders (avoid redundant allocations) ──
+  let sharedGltfLoader = null;
+  let sharedHoloOuterGeo = null;
+  let sharedHoloInnerGeo = null;
+  let sharedSpawnRingGeo = null;
+
+  // ── Priority sequential load queue (prevents main-thread stall on startup) ──
+  const loadQueue = [];
+  let isLoadingModel = false;
+  let bgLoadTimer = null;
+
+  function scheduleIdle(fn, delayMs) {
+    if (bgLoadTimer) clearTimeout(bgLoadTimer);
+    bgLoadTimer = setTimeout(function () {
+      bgLoadTimer = null;
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(function () { fn(); }, { timeout: 600 });
+      } else {
+        fn();
+      }
+    }, delayMs);
+  }
 
   // ── Hall layout (computed from exhibit count in init) ──
   let ARC_STEP = 0.85;
@@ -84,9 +110,29 @@
     camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.05, PILLAR_R * 5);
     camera.position.set(0, HALL_R * 0.72, HALL_R + 4);
 
-    renderer = new THREE.WebGLRenderer({ antialias: !isMobile });
+    renderer = new THREE.WebGLRenderer({
+      antialias: !isLowEnd,
+      powerPreference: 'high-performance'
+    });
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isLowEnd ? 1.25 : 1.5));
+
+    // Handle GPU context loss gracefully
+    let ctxNotice = null;
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      contextLost = true;
+      if (!ctxNotice) {
+        ctxNotice = document.createElement('div');
+        ctxNotice.style.cssText = 'position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(10,12,20,0.82);color:#f3f7ff;font-size:14px;font-weight:600;backdrop-filter:blur(6px);';
+        ctxNotice.textContent = '3D 전시관 그래픽을 복구 중입니다…';
+        container.appendChild(ctxNotice);
+      }
+    }, false);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      contextLost = false;
+      if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
+    }, false);
     renderer.outputEncoding = THREE.sRGBEncoding;
     // Enable dithering to fix 8-bit banding/stepping artifacts on smooth subtle light breathing
     renderer.dithering = true;
@@ -129,11 +175,19 @@
     centerIndex = pedestals.findIndex(function (p) { return p.angle === 0; });
     if (centerIndex < 0) centerIndex = 0;
 
-    // Pre-load ALL non-placeholder models BEFORE the curtain opens
-    // so every exhibit is already fetching during the cinematic camera descent.
-    // With the current exhibit count this fits within MAX_LOADED comfortably.
+    // Prioritize loading the center exhibit FIRST so the curtain reveal and
+    // camera descent stay smooth at 60fps; remaining exhibits stagger in one
+    // by one in the background without freezing the main thread.
     if (pedestals.length) {
-      for (var pi = 0; pi < pedestals.length; pi++) ensureLoaded(pi);
+      enqueueLoad(centerIndex, true);
+      const others = [];
+      for (var pi = 0; pi < pedestals.length; pi++) {
+        if (pi !== centerIndex) others.push(pi);
+      }
+      others.sort(function (a, b) {
+        return Math.abs(a - centerIndex) - Math.abs(b - centerIndex);
+      });
+      others.forEach(function (idx) { enqueueLoad(idx, false); });
       retargetRig(centerIndex);
     }
 
@@ -238,12 +292,12 @@
   // The hall: mirror floor, rings, colonnade, halo rings, stars
   // ─────────────────────────────────────────────────────────────
   function buildHall() {
-    // Mirror floor (desktop) or glossy dark floor (mobile)
-    if (!isMobile && typeof THREE.Reflector !== 'undefined') {
+    // Mirror floor (desktop) or glossy dark floor (mobile / low-end)
+    if (!isLowEnd && typeof THREE.Reflector !== 'undefined') {
       const mirror = new THREE.Reflector(new THREE.CircleGeometry(HALL_R, 48), {
         clipBias: 0.003,
-        textureWidth: 1024,
-        textureHeight: 1024,
+        textureWidth: 512,
+        textureHeight: 512,
         color: 0x778
       });
       mirror.rotation.x = -Math.PI / 2;
@@ -358,7 +412,18 @@
   function buildPedestals(entries) {
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x14141d, metalness: 0.4, roughness: 0.35 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 1.0, roughness: 0.3 });
-    const seg = isMobile ? 32 : 48;
+    const seg = isMobile ? 28 : 40;
+
+    // Share geometries across all pedestals to cut startup build time & VRAM
+    const baseGeo = new THREE.CylinderGeometry(0.95, 1.05, 0.16, seg);
+    const colGeo = new THREE.CylinderGeometry(0.5, 0.62, 1.1, seg);
+    const bandGeo = new THREE.CylinderGeometry(0.545, 0.545, 0.04, seg);
+    const topGeo = new THREE.CylinderGeometry(0.62, 0.56, 0.12, seg);
+    const ringGeo = new THREE.TorusGeometry(0.56, 0.018, 8, 56);
+    const beamDefs = [{ rTop: 0.16, rBot: 1.35, o: 0.045 }, { rTop: 0.10, rBot: 0.85, o: 0.07 }];
+    const beamGeos = beamDefs.map(function (b) {
+      return new THREE.CylinderGeometry(b.rTop, b.rBot, 4.7, isMobile ? 16 : 24, 1, true);
+    });
 
     entries.forEach(function (entry, i) {
       const angle = slotAngle(i, entries.length);
@@ -371,20 +436,20 @@
       scene.add(group);
 
       // Base step + column + top plate
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.16, seg), stoneMat);
+      const base = new THREE.Mesh(baseGeo, stoneMat);
       base.position.y = 0.08;
       group.add(base);
 
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, 1.1, seg), stoneMat);
+      const column = new THREE.Mesh(colGeo, stoneMat);
       column.position.y = 0.71;
       column.castShadow = !isMobile;
       group.add(column);
 
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.545, 0.545, 0.04, seg), goldMat);
+      const band = new THREE.Mesh(bandGeo, goldMat);
       band.position.y = 1.24;
       group.add(band);
 
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.56, 0.12, seg), stoneMat);
+      const top = new THREE.Mesh(topGeo, stoneMat);
       top.position.y = 1.35;
       top.receiveShadow = !isMobile;
       group.add(top);
@@ -394,21 +459,19 @@
         color: ACCENT, transparent: true, opacity: 0.35,
         blending: THREE.AdditiveBlending, depthWrite: false, dithering: true
       });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.018, 8, 64), ringMat);
+      const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = PEDESTAL_TOP_Y;
       group.add(ring);
 
       // Visible light beams (volumetric cone fake) — MeshBasic, no lighting cost
       const beamMats = [];
-      [{ rTop: 0.16, rBot: 1.35, o: 0.045 }, { rTop: 0.10, rBot: 0.85, o: 0.07 }].forEach(function (b) {
+      beamDefs.forEach(function (b, bi) {
         const beamMat = new THREE.MeshBasicMaterial({
           color: 0xbfffe8, transparent: true, opacity: b.o,
           blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, dithering: true
         });
-        const beam = new THREE.Mesh(
-          new THREE.CylinderGeometry(b.rTop, b.rBot, 4.7, isMobile ? 16 : 24, 1, true), beamMat
-        );
+        const beam = new THREE.Mesh(beamGeos[bi], beamMat);
         beam.position.y = PEDESTAL_TOP_Y + 4.7 / 2;
         group.add(beam);
         beamMats.push(beamMat);
@@ -429,16 +492,18 @@
   // "Coming Soon" hologram — also the stand-in while a GLB loads
   function addHologram(ped) {
     if (ped.holo) return;
+    if (!sharedHoloOuterGeo) sharedHoloOuterGeo = new THREE.OctahedronGeometry(0.42, 0);
+    if (!sharedHoloInnerGeo) sharedHoloInnerGeo = new THREE.IcosahedronGeometry(0.2, 0);
     const holo = new THREE.Group();
     const outer = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42, 0),
+      sharedHoloOuterGeo,
       new THREE.MeshBasicMaterial({
         color: ACCENT, wireframe: true, transparent: true, opacity: 0.5,
         blending: THREE.AdditiveBlending, depthWrite: false
       })
     );
     const inner = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.2, 0),
+      sharedHoloInnerGeo,
       new THREE.MeshBasicMaterial({
         color: 0x66ffd0, wireframe: true, transparent: true, opacity: 0.7,
         blending: THREE.AdditiveBlending, depthWrite: false
@@ -454,7 +519,7 @@
   function removeHologram(ped) {
     if (!ped.holo) return;
     ped.group.remove(ped.holo);
-    ped.holo.children.forEach(function (c) { c.geometry.dispose(); c.material.dispose(); });
+    ped.holo.children.forEach(function (c) { c.material.dispose(); });
     ped.holo = null;
   }
 
@@ -503,42 +568,106 @@
     addHologram(ped); // fall back to hologram until re-focused
   }
 
-  // Make sure pedestal i (if it has a real model) is loaded or loading
-  function ensureLoaded(i) {
+  // Reuse a single GLTFLoader + DRACOLoader instance across all exhibits
+  function getSharedGltfLoader() {
+    if (sharedGltfLoader) return sharedGltfLoader;
+    sharedGltfLoader = new THREE.GLTFLoader();
+    if (typeof THREE.DRACOLoader !== 'undefined') {
+      const draco = new THREE.DRACOLoader();
+      draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+      sharedGltfLoader.setDRACOLoader(draco);
+    }
+    return sharedGltfLoader;
+  }
+
+  // Only the currently focused pedestal casts spotlight shadows (cuts shadow pass cost by ~6x)
+  function setModelShadow(modelGroup, enabled) {
+    if (!modelGroup || isMobile) return;
+    modelGroup.traverse(function (c) {
+      if (c.isMesh) c.castShadow = enabled;
+    });
+  }
+
+  function updateModelShadows(focusedIndex) {
+    if (isMobile) return;
+    pedestals.forEach(function (ped, i) {
+      if (ped.modelGroup) setModelShadow(ped.modelGroup, i === focusedIndex);
+    });
+  }
+
+  // Enqueue pedestal i for sequential loading; priority=true moves it to the front
+  function enqueueLoad(i, priority) {
     const ped = pedestals[i];
     if (!ped || ped.entry.placeholder || !ped.entry.model) return;
-    if (ped.modelGroup || ped.loading) { if (ped.modelGroup) touchLRU(i); return; }
+    if (ped.modelGroup) { touchLRU(i); return; }
+    if (ped.loading) return;
+
+    const existing = loadQueue.indexOf(i);
+    if (existing !== -1) {
+      if (!priority) return;
+      loadQueue.splice(existing, 1);
+    }
+    if (priority) loadQueue.unshift(i);
+    else loadQueue.push(i);
+
+    if (!isLoadingModel) {
+      if (priority) {
+        if (bgLoadTimer) { clearTimeout(bgLoadTimer); bgLoadTimer = null; }
+        processLoadQueue();
+      } else if (!bgLoadTimer) {
+        scheduleIdle(processLoadQueue, 280);
+      }
+    }
+  }
+
+  function processLoadQueue() {
+    if (isLoadingModel || !loadQueue.length) return;
+    const i = loadQueue.shift();
+    const ped = pedestals[i];
+    if (!ped || ped.entry.placeholder || !ped.entry.model || ped.modelGroup || ped.loading) {
+      processLoadQueue();
+      return;
+    }
+    isLoadingModel = true;
     ped.loading = true;
     loadExhibit(ped, function () {
       ped.loading = false;
+      isLoadingModel = false;
       if (ped.modelGroup) {
         touchLRU(i);
         evictIfNeeded();
       }
+      if (!loadQueue.length) return;
+      // If the next item is the currently focused exhibit or its direct neighbor,
+      // start quickly; otherwise wait for an idle window so animations stay silky.
+      const nextIdx = loadQueue[0];
+      const isUrgent = (currentIndex >= 0 && Math.abs(nextIdx - currentIndex) <= 1) || nextIdx === centerIndex;
+      if (isUrgent && currentIndex >= 0 && nextIdx === currentIndex) {
+        scheduleIdle(processLoadQueue, 60);
+      } else {
+        // Give the curtain/camera descent breathing room after the center model lands
+        const gap = (i === centerIndex) ? 550 : 320;
+        scheduleIdle(processLoadQueue, gap);
+      }
     });
   }
 
-  // Load focused exhibit and its direct neighbors
+  // Load focused exhibit first, then its direct neighbors
   function ensureAround(i) {
-    ensureLoaded(i);
-    if (i + 1 < pedestals.length) ensureLoaded(i + 1);
-    if (i - 1 >= 0) ensureLoaded(i - 1);
+    if (i - 1 >= 0) enqueueLoad(i - 1, true);
+    if (i + 1 < pedestals.length) enqueueLoad(i + 1, true);
+    enqueueLoad(i, true); // pushed last with priority=true → sits at index 0
   }
 
   // Load a GLB exhibit onto its pedestal
   function loadExhibit(ped, done) {
-    const loader = new THREE.GLTFLoader();
-    if (isMobile && typeof THREE.DRACOLoader !== 'undefined') {
-      const draco = new THREE.DRACOLoader();
-      draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
-      loader.setDRACOLoader(draco);
-    }
-
-    const src = (isMobile && ped.entry.model_mobile) ? ped.entry.model_mobile : ped.entry.model;
+    const loader = getSharedGltfLoader();
+    const useMobileAsset = isLowEnd && ped.entry.model_mobile;
+    const src = useMobileAsset ? ped.entry.model_mobile : ped.entry.model;
 
     function doLoad(url) {
       loader.load(url, onSuccess, undefined, function (err) {
-        if (isMobile && url.indexOf('-mobile.glb') !== -1) {
+        if (useMobileAsset && url.indexOf('-mobile.glb') !== -1) {
           doLoad(url.replace('-mobile.glb', '.glb')); // mobile GLB missing → full GLB
         } else {
           console.error('[PCB Hall] GLB load error:', err);
@@ -550,6 +679,8 @@
     function onSuccess(gltf) {
       const obj = gltf.scene;
       const modelGroup = new THREE.Group();
+      const pedIdx = pedestals.indexOf(ped);
+      const isFocusedNow = (pedIdx === currentIndex) || (currentIndex < 0 && pedIdx === centerIndex);
 
       // Scale to preserve real-world relative sizes across all PCBs.
       // pcb2blender exports use consistent Blender units, so a fixed
@@ -557,7 +688,6 @@
       // (armi, ~0.10 units) fills MODEL_SIZE; smaller boards stay smaller.
       const REFERENCE_DIM = 0.10; // largest model's max dimension (Blender units)
       const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       const s = (MODEL_SIZE * (ped.entry.scale || 1)) / REFERENCE_DIM;
       obj.scale.setScalar(s);
@@ -566,7 +696,7 @@
 
       obj.traverse(function (child) {
         if (child.isMesh) {
-          child.castShadow = !isMobile;
+          child.castShadow = !isMobile && isFocusedNow;
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           mats.forEach(function (m) {
             if (!m) return;
@@ -578,7 +708,10 @@
 
       // Apply ARMI PCB enhancements (LED animation, material tweaks, via split)
       if (ped.entry.enhance === 'armi' && typeof ArmiPcbEnhance !== 'undefined') {
-        ped.armiState = ArmiPcbEnhance.process(modelGroup, { castShadow: !isMobile, receiveShadow: !isMobile });
+        ped.armiState = ArmiPcbEnhance.process(modelGroup, {
+          castShadow: !isMobile && isFocusedNow,
+          receiveShadow: !isMobile
+        });
       }
 
       // Display tilted like a framed artwork, floating above the pedestal
@@ -597,14 +730,23 @@
       modelGroup.userData.baseY = FLOAT_BOTTOM - rotatedBox.min.y;
       modelGroup.position.y = modelGroup.userData.baseY;
 
-      modelGroup.scale.setScalar(0.001);       // grow-in entrance
-      
-      // Delay entrance sequentially from center during initial load
-      const pedIdx = pedestals.indexOf(ped);
-      const dist = Math.abs(pedIdx - centerIndex);
-      const isInitial = clock.getElapsedTime() < 5.0; // only on first load
-      const delaySec = isInitial ? (dist * 0.4) : 0;
-      modelGroup.userData.grow = -(delaySec * 1.4); // grow speed is 1.4/sec
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      modelGroup.userData.baseRotX = Math.PI / 3;
+      modelGroup.userData.spawnFlash = 0;
+
+      if (reduceMotion) {
+        modelGroup.scale.setScalar(1);
+        modelGroup.userData.grow = 1;
+        modelGroup.userData.spawnRingFired = true;
+      } else {
+        modelGroup.scale.setScalar(0.001);
+        modelGroup.position.y = modelGroup.userData.baseY - 0.42;
+        modelGroup.rotation.x = Math.PI / 2; // Start flat, smoothly tilt up to framed angle (PI/3)
+        // Sequential queue already staggers arrival; start materializing immediately
+        modelGroup.userData.grow = 0;
+        modelGroup.userData.prevSpin = 0;
+        modelGroup.userData.spawnRingFired = false;
+      }
 
       removeHologram(ped);
       ped.group.add(modelGroup);
@@ -707,6 +849,7 @@
     currentIndex = ((i % pedestals.length) + pedestals.length) % pedestals.length;
     ensureAround(currentIndex);
     retargetRig(currentIndex);
+    updateModelShadows(currentIndex);
     tweenCamera(focusView(currentIndex), dur);
     updateUI();
   }
@@ -714,6 +857,7 @@
   function goOverview() {
     currentIndex = -1;
     retargetRig(-1);
+    updateModelShadows(centerIndex);
     tweenCamera(overviewView(), 1.6);
     updateUI();
   }
@@ -860,13 +1004,34 @@
   // ─────────────────────────────────────────────────────────────
   // Main loop
   // ─────────────────────────────────────────────────────────────
+  let contextLost = false;
+  let perfFrames = 0;
+  let perfAccum = 0;
+  let dprDowngraded = false;
+
   function animate() {
     requestAnimationFrame(animate);
-    if (!isInView) return;
+    if (!isInView || contextLost) return;
 
     const t = clock.getElapsedTime();
-    const dt = Math.min(t - lastT, 0.05);
+    const rawDt = t - lastT;
+    const dt = Math.min(rawDt, 0.05);
     lastT = t;
+
+    // Runtime adaptive DPR: if sustained FPS dips below 28, step down to DPR 1.0
+    if (!dprDowngraded && rawDt > 0 && rawDt < 0.25) {
+      perfFrames++;
+      perfAccum += rawDt;
+      if (perfFrames >= 45) {
+        const avgFps = perfFrames / perfAccum;
+        if (avgFps < 28 && renderer.getPixelRatio() > 1) {
+          renderer.setPixelRatio(1);
+          dprDowngraded = true;
+        }
+        perfFrames = 0;
+        perfAccum = 0;
+      }
+    }
 
     // Camera tween
     if (camTween) {
@@ -889,18 +1054,81 @@
 
       if (ped.modelGroup) {
         const mg = ped.modelGroup;
+        const baseY = mg.userData.baseY || MODEL_Y;
+        const bobY = Math.sin(t * 0.8 + ped.phase) * 0.045;
+
         if (mg.userData.grow < 1) {
-          mg.userData.grow = Math.min(mg.userData.grow + dt * 1.4, 1);
-          const g = 1 - Math.pow(1 - mg.userData.grow, 3);
-          mg.scale.setScalar(Math.max(g, 0.001));
+          mg.userData.grow = Math.min(mg.userData.grow + dt * 0.95, 1);
+          if (mg.userData.grow <= 0) {
+            mg.scale.setScalar(0.001);
+            mg.position.y = baseY - 0.42;
+          } else {
+            // Fire pedestal shockwave halo + accent light surge once when materialization starts
+            if (!mg.userData.spawnRingFired) {
+              mg.userData.spawnRingFired = true;
+              ped.spawnFlash = 1.0;
+              if (!ped.spawnRing) {
+                if (!sharedSpawnRingGeo) {
+                  sharedSpawnRingGeo = new THREE.RingGeometry(0.45, 0.56, 36);
+                  sharedSpawnRingGeo.rotateX(-Math.PI / 2);
+                }
+                const srMat = new THREE.MeshBasicMaterial({
+                  color: 0x00e5a0, transparent: true, opacity: 0.85,
+                  side: THREE.DoubleSide, depthWrite: false
+                });
+                const srMesh = new THREE.Mesh(sharedSpawnRingGeo, srMat);
+                srMesh.position.y = PEDESTAL_TOP_Y + 0.025;
+                srMesh.userData.p = 0;
+                ped.group.add(srMesh);
+                ped.spawnRing = srMesh;
+              }
+            }
+            const p = mg.userData.grow;
+            // Subtle elastic easeOutBack scale-in (~4% overshoot)
+            const c1 = 1.15;
+            const c3 = c1 + 1;
+            const scaleEase = Math.max(0.001, 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2));
+            const easeOutQuart = 1 - Math.pow(1 - p, 4);
+            const easeOutCubic = 1 - Math.pow(1 - p, 3);
+
+            mg.scale.setScalar(scaleEase);
+            mg.position.y = (baseY - 0.42 * (1 - easeOutCubic)) + bobY * easeOutCubic;
+            mg.rotation.x = (Math.PI / 2) + ((mg.userData.baseRotX || Math.PI / 3) - Math.PI / 2) * easeOutCubic;
+
+            // Decelerating 240-degree turntable flourish spin-in
+            const targetSpin = Math.PI * 1.33 * easeOutQuart;
+            const deltaSpin = targetSpin - (mg.userData.prevSpin || 0);
+            mg.userData.prevSpin = targetSpin;
+            mg.rotation.y += deltaSpin + (focused ? 0.36 : 0.12) * dt;
+          }
+        } else {
+          mg.rotation.y += (focused ? 0.36 : 0.12) * dt;
+          mg.position.y = baseY + bobY;
         }
-        mg.rotation.y += (focused ? 0.36 : 0.12) * dt;
-        mg.position.y = (mg.userData.baseY || MODEL_Y) + Math.sin(t * 0.8 + ped.phase) * 0.045;
 
         // ARMI LED animation (shared module)
         if (ped.armiState && typeof ArmiPcbEnhance !== 'undefined') {
           ArmiPcbEnhance.animate(ped.armiState, t, t);
         }
+      }
+
+      // Animate & clean up pedestal spawn shockwave ring
+      if (ped.spawnRing) {
+        const sr = ped.spawnRing;
+        sr.userData.p += dt * 1.35;
+        if (sr.userData.p >= 1) {
+          ped.group.remove(sr);
+          sr.material.dispose();
+          ped.spawnRing = null;
+        } else {
+          const sp = sr.userData.p;
+          const ease = 1 - Math.pow(1 - sp, 3);
+          sr.scale.setScalar(1 + ease * 2.4);
+          sr.material.opacity = (1 - sp) * 0.8;
+        }
+      }
+      if (ped.spawnFlash > 0) {
+        ped.spawnFlash = Math.max(0, ped.spawnFlash - dt * 1.4);
       }
 
       if (ped.holo) {
@@ -916,14 +1144,15 @@
       ped.focusProgress += ((focused ? 1 : 0) - ped.focusProgress) * Math.min(dt * 4.0, 1.0);
 
       const ringBase = 0.28 + (0.55 - 0.28) * ped.focusProgress;
+      const flashBoost = (ped.spawnFlash || 0) * 0.45;
       // Slowed down frequency (t * 1.0 instead of 2.0) for a smoother breath
-      ped.ringMat.opacity = ringBase + Math.sin(t * 1.0 + ped.phase) * 0.08;
+      ped.ringMat.opacity = Math.min(1, ringBase + Math.sin(t * 1.0 + ped.phase) * 0.08 + flashBoost);
 
       ped.beamMats.forEach(function (m, bi) {
         const base = bi === 0 ? 0.045 : 0.07;
         const currentBase = base + (base * 1.7 - base) * ped.focusProgress;
         // Slowed down frequency (t * 1.0) and slightly increased amplitude (0.02) to overcome 8-bit alpha stepping
-        m.opacity = currentBase + Math.sin(t * 1.0 + ped.phase + bi) * 0.02;
+        m.opacity = currentBase + Math.sin(t * 1.0 + ped.phase + bi) * 0.02 + flashBoost * 0.22;
       });
     });
 

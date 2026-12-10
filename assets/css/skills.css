@@ -1,11 +1,135 @@
-/* skills.css — Skills bento page */
+/* skills.css — Skills bento page + PCB Power-Up & SMT Pick-and-Place Motion */
 .skills-header { padding: var(--space-16) 0 var(--space-8); }
+
+.skills-header__row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.skills-boot-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
+.skills-boot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.skills-boot-dot.is-ready {
+  background: var(--accent-primary);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
 
 .skills-bento {
   display: grid; grid-template-columns: repeat(3,1fr);
   gap: var(--space-4);
 }
-.skill-category { padding: var(--space-6); }
+.skill-category {
+  position: relative;
+  overflow: hidden;
+  padding: var(--space-6);
+}
+
+/* PCB Power-Up Initial Unpowered Board State (only active during 1.1s boot, then removed so .card:hover is untouched) */
+.skills-bento.is-boot-prep .skill-category {
+  opacity: 0.12;
+  transform: scale(0.975);
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.35s ease,
+              box-shadow 0.4s ease;
+}
+
+.skills-bento.is-boot-prep .skill-category.is-powered {
+  opacity: 1;
+  transform: scale(1);
+  border-color: color-mix(in srgb, var(--accent-primary) 55%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent-primary) 16%, transparent);
+}
+
+.skills-bento.is-boot-prep .skill-category.is-settled {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+/* Razor-sharp Mint Power-Rail Scanline Sweep (uses ::before only so .card::after hover spotlight stays intact) */
+.skills-bento.is-boot-prep .skill-category::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -18%;
+  height: 22%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-primary) 14%, transparent) 65%,
+    color-mix(in srgb, var(--accent-primary) 65%, transparent) 96%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.skills-bento.is-boot-prep .skill-category.is-powered::before {
+  animation: pcbPowerSweep 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* SMT Pick-and-Place Chip Mounting Motion */
+.skills-bento.is-boot-prep .skill-chip {
+  opacity: 0;
+  transform: perspective(500px) translate3d(0, -14px, 0) scale(1.16) rotateX(22deg);
+  transition: opacity 0.24s ease-out,
+              transform 0.34s cubic-bezier(0.22, 1.38, 0.36, 1),
+              border-color 0.25s ease,
+              box-shadow 0.32s ease;
+}
+
+.skills-bento.is-boot-prep .skill-chip.is-mounted {
+  opacity: 1;
+  transform: perspective(500px) translate3d(0, 0, 0) scale(1) rotateX(0deg);
+}
+
+/* One-Shot Solder-Reflow Brand Color Glint on Landing */
+.skills-bento.is-boot-prep .skill-chip.is-glint {
+  border-color: var(--c, var(--accent-primary));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c, var(--accent-primary)) 55%, transparent);
+}
+
+@keyframes pcbPowerSweep {
+  0% { top: -22%; opacity: 0.95; }
+  80% { opacity: 0.85; }
+  100% { top: 105%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skills-bento.is-boot-prep .skill-category,
+  .skills-bento.is-boot-prep .skill-chip {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .skill-category::before { display: none; }
+}
 .skill-category__icon {
   font-size: var(--text-3xl); margin-bottom: var(--space-3);
 }

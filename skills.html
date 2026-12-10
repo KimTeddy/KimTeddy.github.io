@@ -4,9 +4,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Teddy Kim의 기술 스택 — C, C++, STM32, FPGA, KiCad, SOLIDWORKS 등.">
+  <meta name="description" content="Teddy Kim의 기술 스택 — C, C++, STM32, FPGA, KiCad, SOLIDWORKS 등.">  <meta property="og:title" content="Skills — TeddyElectronics">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="Teddy Kim의 기술 스택 — C, C++, STM32, FPGA, Verilog, KiCad, SOLIDWORKS 등.">
+  <meta property="og:image" content="https://avatars.githubusercontent.com/u/68770209?v=4">
+  <meta property="og:url" content="https://kimteddy.github.io/skills.html">
+
+  <link rel="canonical" href="https://kimteddy.github.io/skills.html">
   <title>Skills — TeddyElectronics</title>
   <link rel="icon" type="image/x-icon" href="assets/images/site/TeddyElectronics.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="assets/css/globals.css">
   <link rel="stylesheet" href="assets/css/components.css">
   <link rel="stylesheet" href="assets/css/skills.css">
@@ -39,9 +48,17 @@
   <div class="page-wrapper">
     <section class="skills-header">
       <div class="container">
-        <p class="section-label" data-animate="fade-up">Tech Stack</p>
-        <h1 class="section-title" data-animate="fade-up">기술 스택</h1>
-        <p class="section-desc" data-animate="fade-up">임베디드 시스템 개발에 필요한 다양한 기술을 보유하고 있습니다.</p>
+        <div class="skills-header__row">
+          <div>
+            <p class="section-label" data-animate="fade-up">Tech Stack</p>
+            <h1 class="section-title" data-animate="fade-up">기술 스택</h1>
+            <p class="section-desc" data-animate="fade-up">임베디드 시스템 개발에 필요한 다양한 기술을 보유하고 있습니다.</p>
+          </div>
+          <div class="skills-boot-hud" aria-live="polite">
+            <span class="skills-boot-dot" id="skillsBootDot"></span>
+            <span id="skillsBootText">SMT MOUNT · 00/67 ICs</span>
+          </div>
+        </div>
       </div>
     </section>
     <section class="section--compact">
@@ -57,7 +74,7 @@
                   alt="">C</span>
               <span class="skill-chip" style="--c:#00599C"><img src="https://cdn.simpleicons.org/cplusplus/00599C"
                   alt="">C++</span>
-              <span class="skill-chip" style="--c:#512BD4"><img src="https://cdn.simpleicons.org/csharp/512BD4"
+              <span class="skill-chip" style="--c:#512BD4"><img src="assets/images/logos/csharp.svg"
                   alt="">C#</span>
               <span class="skill-chip" style="--c:#3776AB"><img src="https://cdn.simpleicons.org/python/3776AB"
                   alt="">Python</span>
@@ -74,15 +91,15 @@
             <h4 class="skill-sub">Windows</h4>
             <div class="skill-category__items">
               <a class="skill-chip skill-chip--repo" href="https://github.com/KimTeddy/Batchfile" target="_blank" rel="noopener noreferrer"
-                style="--c:#4D4D4D"><img src="https://cdn.simpleicons.org/windowsterminal/4D4D4D" alt="">Windows
+                style="--c:#8A94A6"><img src="assets/images/logos/windowsterminal.svg" alt="">Windows
                 Batch</a>
               <a class="skill-chip skill-chip--repo" href="https://github.com/KimTeddy/VBScript" target="_blank" rel="noopener noreferrer"
-                style="--c:#0078D6"><img src="https://cdn.simpleicons.org/windows/0078D6" alt="">VBScript</a>
+                style="--c:#0078D6"><img src="assets/images/logos/windows.svg" alt="">VBScript</a>
             </div>
             <h4 class="skill-sub">Digital Logic Circuit</h4>
             <div class="skill-category__items">
               <a class="skill-chip skill-chip--repo" href="https://github.com/KimTeddy/DigitalSystem" target="_blank" rel="noopener noreferrer"
-                style="--c:#E01F27"><img src="https://cdn.simpleicons.org/v/E01F27" alt="">Verilog</a>
+                style="--c:#E01F27"><img src="assets/images/logos/verilog.svg" alt="">Verilog</a>
             </div>
             <h4 class="skill-sub">Others</h4>
             <div class="skill-category__items">
@@ -113,7 +130,7 @@
             <h4 class="skill-sub">FPGA</h4>
             <div class="skill-category__items">
               <a class="skill-chip" href="https://digilent.com/reference/programmable-logic/zybo-z7/start"
-                target="_blank" rel="noopener noreferrer" style="--c:#588A49"><img src="https://cdn.simpleicons.org/xilinx/588A49" alt="">FPGA
+                target="_blank" rel="noopener noreferrer" style="--c:#588A49"><img src="assets/images/logos/xilinx.svg" alt="">FPGA
                 (Zybo Z7)</a>
             </div>
             <h4 class="skill-sub">Dev Board</h4>
@@ -132,9 +149,9 @@
             <h4 class="skill-sub">General</h4>
             <div class="skill-category__items">
               <a class="skill-chip" href="https://visualstudio.microsoft.com/ko/#vs-section" target="_blank" rel="noopener noreferrer"
-                style="--c:#5C2D91"><img src="https://cdn.simpleicons.org/visualstudio/5C2D91" alt="">Visual Studio</a>
+                style="--c:#5C2D91"><img src="assets/images/logos/visualstudio.svg" alt="">Visual Studio</a>
               <a class="skill-chip" href="https://code.visualstudio.com/" target="_blank" rel="noopener noreferrer" style="--c:#007ACC"><img
-                  src="https://cdn.simpleicons.org/visualstudiocode/007ACC" alt="">VS Code</a>
+                  src="assets/images/logos/vscode.svg" alt="">VS Code</a>
             </div>
             <h4 class="skill-sub">Environment</h4>
             <div class="skill-category__items">
@@ -188,7 +205,7 @@
             <h4 class="skill-sub">3D Printing Slicer</h4>
             <div class="skill-category__items">
               <a class="skill-chip" href="https://ultimaker.com/software/ultimaker-cura/" target="_blank" rel="noopener noreferrer"
-                style="--c:#196EF0"><img src="https://cdn.simpleicons.org/ultimaker/196EF0" alt="">Cura</a>
+                style="--c:#196EF0"><img src="assets/images/logos/cura.svg" alt="">Cura</a>
               <a class="skill-chip" href="https://www.creality.com/" target="_blank" rel="noopener noreferrer" style="--c:#00A3C6"><img
                   src="https://cdn.simpleicons.org/creality/00A3C6" alt="">Creality Slicer</a>
               <a class="skill-chip" href="https://bambulab.com/en/download/studio" target="_blank" rel="noopener noreferrer"
@@ -203,12 +220,12 @@
             <h4 class="skill-sub">Audio & Music</h4>
             <div class="skill-category__items">
               <a class="skill-chip" href="https://musescore.org/ko" target="_blank" rel="noopener noreferrer" style="--c:#1A70B8"><img
-                  src="https://cdn.simpleicons.org/musescore/1A70B8" alt="">MuseScore</a>
+                  src="assets/images/logos/musescore.svg" alt="">MuseScore</a>
               <a class="skill-chip" href="https://www.presonus.com/en/start" target="_blank" rel="noopener noreferrer" style="--c:#0083FF"><img
-                  src="https://cdn.simpleicons.org/studioone/0083FF" alt="">Studio One 5</a>
+                  src="assets/images/logos/studioone.svg" alt="">Studio One 5</a>
               <a class="skill-chip" href="https://apps.apple.com/kr/app/garageband/id408709785" target="_blank" rel="noopener noreferrer"
                 style="--c:#F2653A"><img src="https://cdn.simpleicons.org/itunes/F2653A" alt="">GarageBand</a>
-              <span class="skill-chip" style="--c:#F2653A"><img src="https://cdn.simpleicons.org/goldwave/F2653A"
+              <span class="skill-chip" style="--c:#F2653A"><img src="assets/images/logos/goldwave.svg"
                   alt="">GoldWave</span>
             </div>
           </div>
@@ -269,7 +286,7 @@
             <div class="skill-category__items">
               <span class="skill-chip" style="--c:#FCC624"><img src="https://cdn.simpleicons.org/linux/FCC624"
                   alt="">Linux</span>
-              <span class="skill-chip" style="--c:#5391FE"><img src="https://cdn.simpleicons.org/powershell/5391FE"
+              <span class="skill-chip" style="--c:#5391FE"><img src="assets/images/logos/powershell.svg"
                   alt="">PowerShell</span>
               <span class="skill-chip" style="--c:#F15A24"><img src="https://cdn.simpleicons.org/zsh/F15A24"
                   alt="">Zsh</span>
@@ -294,6 +311,7 @@
   <script src="assets/js/navigation.js"></script>
   <script src="assets/js/animations.js"></script>
   <script src="assets/js/artistic.js"></script>
+  <script src="assets/js/skills-boot.js"></script>
   <script>
     // Hide broken images in skill chips
     document.addEventListener('DOMContentLoaded', function () {

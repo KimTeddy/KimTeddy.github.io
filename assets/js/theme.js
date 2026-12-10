@@ -19,8 +19,9 @@
     const isLight = document.body.classList.contains('light-mode');
     const newTheme = isLight ? 'dark' : 'light';
     
-    // Check if View Transitions API is supported
-    if (!document.startViewTransition) {
+    // Respect OS reduced-motion preference (skip white flash & radial clip-path transition)
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!document.startViewTransition || reduceMotion) {
       applyTheme(newTheme);
       return;
     }

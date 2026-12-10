@@ -1,5 +1,5 @@
 /* globals.css — Design Tokens, Reset, Typography */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* Google Fonts are loaded via <link rel="preconnect"> + <link rel="stylesheet"> in HTML <head> */
 
 :root {
   --bg-primary: #0a0a0f;
@@ -155,6 +155,25 @@ html.scrollbar-active ::-webkit-scrollbar-thumb,
   border-width: 1px;
 }
 ::selection { background: var(--accent-primary); color: var(--bg-primary); }
+
+/* Accessible Keyboard Focus Ring (only visible on keyboard Tab navigation) */
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+/* Global Reduced-Motion Support for OS-level accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .noise-overlay, .blob { animation: none !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 .container { width: 100%; max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-6); }
 .container--narrow { max-width: var(--container-narrow); }

@@ -25,24 +25,43 @@
     const mobileMenu = document.querySelector('.nav__mobile-menu');
     if (!burger || !mobileMenu) return;
 
+    function setMenuOpen(isOpen) {
+      burger.classList.toggle('open', isOpen);
+      mobileMenu.classList.toggle('open', isOpen);
+      burger.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    if (burger.tagName !== 'BUTTON') {
+      burger.setAttribute('role', 'button');
+      burger.setAttribute('tabindex', '0');
+    }
+    if (!burger.getAttribute('aria-label')) {
+      burger.setAttribute('aria-label', 'Toggle navigation menu');
+    }
+    burger.setAttribute('aria-expanded', 'false');
+
     burger.addEventListener('click', function () {
-      burger.classList.toggle('open');
-      mobileMenu.classList.toggle('open');
+      setMenuOpen(!burger.classList.contains('open'));
+    });
+
+    burger.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setMenuOpen(!burger.classList.contains('open'));
+      }
     });
 
     // Close on link click
     mobileMenu.querySelectorAll('.nav__link').forEach(function (link) {
       link.addEventListener('click', function () {
-        burger.classList.remove('open');
-        mobileMenu.classList.remove('open');
+        setMenuOpen(false);
       });
     });
 
     // Close on outside click
     document.addEventListener('click', function (e) {
       if (!burger.contains(e.target) && !mobileMenu.contains(e.target)) {
-        burger.classList.remove('open');
-        mobileMenu.classList.remove('open');
+        setMenuOpen(false);
       }
     });
   }

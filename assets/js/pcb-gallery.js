@@ -47,6 +47,7 @@
   let sharedHoloOuterGeo = null;
   let sharedHoloInnerGeo = null;
   let sharedSpawnRingGeo = null;
+  let sharedHallBeamAlpha = null;
 
   // ── Priority sequential load queue (prevents main-thread stall on startup) ──
   const loadQueue = [];
@@ -115,7 +116,7 @@
       powerPreference: 'high-performance'
     });
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isLowEnd ? 1.25 : 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isLowEnd ? 1.25 : 2));
 
     // Handle GPU context loss gracefully
     let ctxNotice = null;
@@ -133,19 +134,27 @@
       contextLost = false;
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
     }, false);
-    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     // Enable dithering to fix 8-bit banding/stepping artifacts on smooth subtle light breathing
     renderer.dithering = true;
     renderer.shadowMap.enabled = !isMobile;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isLowEnd ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
+
+    // Procedural museum dome IBL — brings metallic vias, solder pads, pins & gold pedestal trim to life
+    const hallEnvMap = createHallEnvMap(renderer);
+    if (hallEnvMap) {
+      scene.environment = hallEnvMap;
+    }
 
     // ── Controls ──
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
-    controls.minDistance = 1.3;
+    controls.minDistance = 0.7;
     controls.maxDistance = HALL_R + 7;
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.minPolarAngle = Math.PI * 0.08;
@@ -240,26 +249,34 @@
   function buildLightRig() {
     rig = {};
 
-    // Primary spotlight — the star of the show, follows the focused pedestal
-    rig.spot = new THREE.SpotLight(0xfff2dd, 1.9, ARC_RADIUS * 4, 0.42, 0.6, 1.2);
+    // Primary overhead spotlight — follows the focused pedestal (casts crisp shadow onto pedestal top)
+    rig.spot = new THREE.SpotLight(0xfff2dd, 4.2, ARC_RADIUS * 4, 0.42, 0.6, 1.2);
     rig.spotTarget = new THREE.Object3D();
     scene.add(rig.spotTarget);
     rig.spot.target = rig.spotTarget;
     if (!isMobile) {
       rig.spot.castShadow = true;
-      rig.spot.shadow.mapSize.set(1024, 1024);
-      rig.spot.shadow.bias = -0.0005;
+      const shadowRes = isLowEnd ? 1024 : 2048;
+      rig.spot.shadow.mapSize.set(shadowRes, shadowRes);
+      rig.spot.shadow.bias = -0.0004;
     }
     scene.add(rig.spot);
 
-    // Soft white rim light behind the focused exhibit
-    rig.rim = new THREE.PointLight(0xffffff, 0.55, 5);
+    // Front-angled gallery key light — illuminates the tilted PCB face directly from the viewer side
+    rig.frontKey = new THREE.SpotLight(0xfffaf2, 10.5, 9, 0.58, 0.72, 1.0);
+    rig.frontKeyTarget = new THREE.Object3D();
+    scene.add(rig.frontKeyTarget);
+    rig.frontKey.target = rig.frontKeyTarget;
+    scene.add(rig.frontKey);
+
+    // Cool-emerald rim light behind the focused exhibit for crisp metallic edge separation
+    rig.rim = new THREE.PointLight(0xc8fff0, 2.2, 5);
     scene.add(rig.rim);
 
     // Two dim spots for the immediate neighbors (no shadows)
     rig.nSpots = [];
     for (let i = 0; i < 2; i++) {
-      const s = new THREE.SpotLight(0xfff2dd, 0.55, ARC_RADIUS * 4, 0.45, 0.7, 1.4);
+      const s = new THREE.SpotLight(0xfff2dd, 1.7, ARC_RADIUS * 4, 0.45, 0.7, 1.4);
       const tgt = new THREE.Object3D();
       scene.add(tgt);
       s.target = tgt;
@@ -271,9 +288,24 @@
   // Aim the rig at pedestal `i` (and its neighbors). i = -1 → hall center.
   function retargetRig(i) {
     const main = (i >= 0 && pedestals[i]) ? pedestals[i].pos : new THREE.Vector3(0, 0, 0);
+    const arcCenter = new THREE.Vector3(0, 0, -ARC_RADIUS);
+    const outDir = (i >= 0 && pedestals[i])
+      ? main.clone().sub(arcCenter).setY(0).normalize()
+      : new THREE.Vector3(0, 0, 1);
+
     rig.spot.position.set(main.x, 6.2, main.z);
     rig.spotTarget.position.set(main.x, PEDESTAL_TOP_Y, main.z);
-    rig.rim.position.set(main.x, 2.1, main.z - 1.2);
+
+    // Position front-angled key light on the viewer side (slightly offset to the side for relief)
+    const sideDir = new THREE.Vector3(-outDir.z, 0, outDir.x);
+    rig.frontKey.position.set(
+      main.x + outDir.x * 2.5 + sideDir.x * 0.7,
+      3.15,
+      main.z + outDir.z * 2.5 + sideDir.z * 0.7
+    );
+    rig.frontKeyTarget.position.set(main.x, MODEL_Y, main.z);
+
+    rig.rim.position.set(main.x - outDir.x * 1.2, 2.2, main.z - outDir.z * 1.2);
 
     for (let k = 0; k < 2; k++) {
       const nb = (i >= 0) ? pedestals[i + (k === 0 ? 1 : -1)] : null;
@@ -294,10 +326,10 @@
   function buildHall() {
     // Mirror floor (desktop) or glossy dark floor (mobile / low-end)
     if (!isLowEnd && typeof THREE.Reflector !== 'undefined') {
-      const mirror = new THREE.Reflector(new THREE.CircleGeometry(HALL_R, 48), {
+      const mirror = new THREE.Reflector(new THREE.CircleGeometry(HALL_R, 64), {
         clipBias: 0.003,
-        textureWidth: 512,
-        textureHeight: 512,
+        textureWidth: 1024,
+        textureHeight: 1024,
         color: 0x778
       });
       mirror.rotation.x = -Math.PI / 2;
@@ -410,16 +442,16 @@
   }
 
   function buildPedestals(entries) {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x14141d, metalness: 0.4, roughness: 0.35 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 1.0, roughness: 0.3 });
-    const seg = isMobile ? 28 : 40;
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x12131c, metalness: 0.42, roughness: 0.34, envMapIntensity: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4ad52, metalness: 1.0, roughness: 0.22, envMapIntensity: 1.15 });
+    const seg = isMobile ? 32 : 48;
 
     // Share geometries across all pedestals to cut startup build time & VRAM
     const baseGeo = new THREE.CylinderGeometry(0.95, 1.05, 0.16, seg);
     const colGeo = new THREE.CylinderGeometry(0.5, 0.62, 1.1, seg);
     const bandGeo = new THREE.CylinderGeometry(0.545, 0.545, 0.04, seg);
     const topGeo = new THREE.CylinderGeometry(0.62, 0.56, 0.12, seg);
-    const ringGeo = new THREE.TorusGeometry(0.56, 0.018, 8, 56);
+    const ringGeo = new THREE.TorusGeometry(0.56, 0.018, 8, 64);
     const beamDefs = [{ rTop: 0.16, rBot: 1.35, o: 0.045 }, { rTop: 0.10, rBot: 0.85, o: 0.07 }];
     const beamGeos = beamDefs.map(function (b) {
       return new THREE.CylinderGeometry(b.rTop, b.rBot, 4.7, isMobile ? 16 : 24, 1, true);
@@ -464,12 +496,14 @@
       ring.position.y = PEDESTAL_TOP_Y;
       group.add(ring);
 
-      // Visible light beams (volumetric cone fake) — MeshBasic, no lighting cost
+      // Visible light beams (soft volumetric fade via luminance alphaMap; toneMapped:false keeps subtle beams vivid under ACES)
       const beamMats = [];
+      const beamAlpha = getHallBeamAlphaMap();
       beamDefs.forEach(function (b, bi) {
         const beamMat = new THREE.MeshBasicMaterial({
-          color: 0xbfffe8, transparent: true, opacity: b.o,
-          blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, dithering: true
+          color: 0xbfffe8, alphaMap: beamAlpha, transparent: true, opacity: b.o * 1.35,
+          blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, dithering: true,
+          toneMapped: false
         });
         const beam = new THREE.Mesh(beamGeos[bi], beamMat);
         beam.position.y = PEDESTAL_TOP_Y + 4.7 / 2;
@@ -574,7 +608,7 @@
     sharedGltfLoader = new THREE.GLTFLoader();
     if (typeof THREE.DRACOLoader !== 'undefined') {
       const draco = new THREE.DRACOLoader();
-      draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+      draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
       sharedGltfLoader.setDRACOLoader(draco);
     }
     return sharedGltfLoader;
@@ -698,10 +732,14 @@
         if (child.isMesh) {
           child.castShadow = !isMobile && isFocusedNow;
           const mats = Array.isArray(child.material) ? child.material : [child.material];
+          const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
           mats.forEach(function (m) {
             if (!m) return;
-            if (m.map) m.map.encoding = THREE.sRGBEncoding;
-            if (m.emissiveMap) m.emissiveMap.encoding = THREE.sRGBEncoding;
+            if (m.map) {
+              m.map.colorSpace = THREE.SRGBColorSpace;
+              if (maxAniso > 1) m.map.anisotropy = maxAniso;
+            }
+            if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
           });
         }
       });
@@ -742,6 +780,8 @@
         modelGroup.scale.setScalar(0.001);
         modelGroup.position.y = modelGroup.userData.baseY - 0.42;
         modelGroup.rotation.x = Math.PI / 2; // Start flat, smoothly tilt up to framed angle (PI/3)
+        // Start 240° before the viewer-facing front angle so the spin-in lands face-front
+        modelGroup.rotation.y = ped.angle - Math.PI * 1.33;
         // Sequential queue already staggers arrival; start materializing immediately
         modelGroup.userData.grow = 0;
         modelGroup.userData.prevSpin = 0;
@@ -850,7 +890,18 @@
     ensureAround(currentIndex);
     retargetRig(currentIndex);
     updateModelShadows(currentIndex);
-    tweenCamera(focusView(currentIndex), dur);
+    const tweenDur = dur || 1.4;
+    tweenCamera(focusView(currentIndex), tweenDur);
+    // Smoothly flourish-spin in the same rotation direction (+Y) so it lands face-front right as the camera arrives
+    const targetPed = pedestals[currentIndex];
+    if (targetPed && targetPed.modelGroup && targetPed.modelGroup.userData.grow >= 1) {
+      targetPed.frontAlign = {
+        fromY: null,
+        toY: null,
+        start: clock.getElapsedTime() + tweenDur * 0.25,
+        dur: tweenDur * 0.85
+      };
+    }
     updateUI();
   }
 
@@ -937,7 +988,22 @@
   function initWheelNav() {
     let acc = 0, lastNav = 0;
     renderer.domElement.addEventListener('wheel', function (e) {
-      if (e.shiftKey) return;                    // Shift+scroll → 3D zoom (OrbitControls)
+      if (e.shiftKey) {
+        // Windows Chrome/Edge maps Shift+Wheel to deltaX; remap to deltaY for OrbitControls zoom
+        if (e.deltaY === 0 && e.deltaX !== 0) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          renderer.domElement.dispatchEvent(new WheelEvent('wheel', {
+            deltaY: e.deltaX,
+            deltaX: 0,
+            deltaMode: e.deltaMode,
+            shiftKey: true,
+            cancelable: true,
+            bubbles: false
+          }));
+        }
+        return;                                  // Shift+scroll → 3D zoom (OrbitControls)
+      }
       e.stopImmediatePropagation();              // plain scroll never dollies the camera
       const rect = container.getBoundingClientRect();
       if (rect.top < -12) return;                // hall scrolled away → native page scroll
@@ -1046,7 +1112,7 @@
     }
 
     // Rig breathing - slowed down for smooth transition without stepped flickering
-    if (rig) rig.spot.intensity = 1.9 + Math.sin(t * 1.0) * 0.15;
+    if (rig) rig.spot.intensity = 4.2 + Math.sin(t * 1.0) * 0.35;
 
     // Exhibits: rotation, bobbing, grow-in; rings pulse; beams breathe
     pedestals.forEach(function (ped, i) {
@@ -1095,11 +1161,32 @@
             mg.position.y = (baseY - 0.42 * (1 - easeOutCubic)) + bobY * easeOutCubic;
             mg.rotation.x = (Math.PI / 2) + ((mg.userData.baseRotX || Math.PI / 3) - Math.PI / 2) * easeOutCubic;
 
-            // Decelerating 240-degree turntable flourish spin-in
+            // Decelerating 240-degree turntable flourish spin-in landing on the front face
             const targetSpin = Math.PI * 1.33 * easeOutQuart;
             const deltaSpin = targetSpin - (mg.userData.prevSpin || 0);
             mg.userData.prevSpin = targetSpin;
-            mg.rotation.y += deltaSpin + (focused ? 0.36 : 0.12) * dt;
+            mg.rotation.y += deltaSpin;
+          }
+        } else if (ped.frontAlign) {
+          const fa = ped.frontAlign;
+          if (t < fa.start) {
+            // Keep gentle idle spin until the camera nears the pedestal
+            mg.rotation.y += 0.18 * dt;
+            mg.position.y = baseY + bobY;
+          } else {
+            if (fa.fromY === null) {
+              const TWO_PI = Math.PI * 2;
+              let delta = ((ped.angle - mg.rotation.y) % TWO_PI + TWO_PI) % TWO_PI;
+              if (delta < 0.8) delta += TWO_PI;
+              fa.fromY = mg.rotation.y;
+              fa.toY = mg.rotation.y + delta;
+            }
+            const fk = Math.min((t - fa.start) / fa.dur, 1);
+            // Smooth brisk flourish that peaks mid-flight and settles cleanly right as camera finishes
+            const fe = 1 - Math.pow(1 - fk, 3);
+            mg.rotation.y = fa.fromY + (fa.toY - fa.fromY) * fe;
+            mg.position.y = baseY + bobY;
+            if (fk >= 1) ped.frontAlign = null;
           }
         } else {
           mg.rotation.y += (focused ? 0.36 : 0.12) * dt;
@@ -1172,6 +1259,79 @@
 
     controls.update();
     renderer.render(scene, camera);
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Procedural museum IBL & volumetric beam alpha map
+  // ─────────────────────────────────────────────────────────────
+  function createHallEnvMap(targetRenderer) {
+    if (typeof THREE.PMREMGenerator === 'undefined') return null;
+    try {
+      const pmrem = new THREE.PMREMGenerator(targetRenderer);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x06070d);
+
+      // Warm gallery overhead dome light
+      const dome = new THREE.Mesh(
+        new THREE.PlaneGeometry(8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfff0d8, side: THREE.DoubleSide })
+      );
+      dome.position.set(0, 5.5, 0);
+      dome.rotation.x = Math.PI / 2;
+      envScene.add(dome);
+
+      // Cool gallery side fill panels
+      const leftPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(5, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xa8ccff, side: THREE.DoubleSide })
+      );
+      leftPanel.position.set(-5, 2.2, 2);
+      leftPanel.lookAt(0, 0, 0);
+      envScene.add(leftPanel);
+
+      const rightPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(5, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xffe4c4, side: THREE.DoubleSide })
+      );
+      rightPanel.position.set(5, 2.2, 2);
+      rightPanel.lookAt(0, 0, 0);
+      envScene.add(rightPanel);
+
+      // Subtle emerald gallery accent rim from rear
+      const rearRim = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 1.8),
+        new THREE.MeshBasicMaterial({ color: 0x1ee8a8, side: THREE.DoubleSide })
+      );
+      rearRim.position.set(0, 2.0, -5.5);
+      rearRim.lookAt(0, 0, 0);
+      envScene.add(rearRim);
+
+      const envRT = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return envRT.texture;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getHallBeamAlphaMap() {
+    if (sharedHallBeamAlpha) return sharedHallBeamAlpha;
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 4, 128);
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    // Keep the main shaft vivid from ceiling down to the exhibit, fading gently at the very bottom
+    g.addColorStop(0.0, '#cccccc');
+    g.addColorStop(0.15, '#ffffff');
+    g.addColorStop(0.75, '#b8b8b8');
+    g.addColorStop(1.0, '#000000');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 4, 128);
+    sharedHallBeamAlpha = new THREE.CanvasTexture(c);
+    return sharedHallBeamAlpha;
   }
 
   // ─────────────────────────────────────────────────────────────

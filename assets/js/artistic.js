@@ -86,6 +86,42 @@
     const FRICTION = 0.74;        // per-second retain  (0.995^60 ≈ 0.74)
     const GROUND_FRICTION = 0.30; // per-second retain  (0.98^60 ≈ 0.30)
     let lastFrameTime = 0;
+    let touchFadeTimer = null;
+    let lastTouchTime = 0;
+
+    function showTouchCursor(clientX, clientY, autoFade) {
+      lastTouchTime = performance.now();
+      if (touchFadeTimer) { clearTimeout(touchFadeTimer); touchFadeTimer = null; }
+      mouseX = clientX;
+      mouseY = clientY;
+      isFalling = false;
+      velX = 0; velY = 0;
+      if (firstMove) {
+        followerX = clientX;
+        followerY = clientY;
+        firstMove = false;
+      }
+      cursor.classList.remove('is-touch-fading');
+      follower.classList.remove('is-touch-fading');
+      cursor.style.opacity = '1';
+      follower.style.opacity = '1';
+      cursor.style.transform = `translate3d(${clientX}px, ${clientY}px, 0) translate(-50%, -50%)`;
+
+      if (autoFade) {
+        scheduleTouchFade();
+      }
+    }
+
+    function scheduleTouchFade() {
+      if (touchFadeTimer) clearTimeout(touchFadeTimer);
+      touchFadeTimer = setTimeout(() => {
+        cursor.classList.add('is-touch-fading');
+        follower.classList.add('is-touch-fading');
+        cursor.style.opacity = '0';
+        follower.style.opacity = '0';
+        touchFadeTimer = null;
+      }, 320);
+    }
 
     // Expose cursor ball state globally for pixel-pet interaction
     window.__cursorBall = { x: 0, y: 0, vx: 0, vy: 0, isFalling: false, radius: 16,
@@ -180,7 +216,39 @@
       document.documentElement.classList.toggle('scrollbar-active', nearRightEdge);
     }
 
+    window.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      // Snap follower near touch point for crisp touch feedback
+      followerX = t.clientX;
+      followerY = t.clientY;
+      showTouchCursor(t.clientX, t.clientY, false);
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      showTouchCursor(t.clientX, t.clientY, false);
+    }, { passive: true });
+
+    window.addEventListener('touchend', () => {
+      lastTouchTime = performance.now();
+      scheduleTouchFade();
+    }, { passive: true });
+
+    window.addEventListener('touchcancel', () => {
+      lastTouchTime = performance.now();
+      scheduleTouchFade();
+    }, { passive: true });
+
     window.addEventListener('mousemove', (e) => {
+      // Ignore synthetic compatibility mousemove fired right after a touch tap
+      if (performance.now() - lastTouchTime < 700) return;
+
+      if (touchFadeTimer) { clearTimeout(touchFadeTimer); touchFadeTimer = null; }
+      cursor.classList.remove('is-touch-fading');
+      follower.classList.remove('is-touch-fading');
+
       mouseVelX = e.clientX - lastMouseX;
       mouseVelY = e.clientY - lastMouseY;
       lastMouseX = e.clientX;
@@ -196,10 +264,10 @@
       if (firstMove) {
         followerX = mouseX;
         followerY = mouseY;
-        follower.style.opacity = '1';
-        cursor.style.opacity = '1';
         firstMove = false;
       }
+      follower.style.opacity = '1';
+      cursor.style.opacity = '1';
       cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
     });
 

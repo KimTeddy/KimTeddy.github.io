@@ -235,8 +235,9 @@ html.scrollbar-active ::-webkit-scrollbar-thumb,
   opacity: 1; transform: scale(1);
 }
 
-@media (hover: none) {
-  .custom-cursor, .custom-cursor-follower { display: none; }
+.custom-cursor.is-touch-fading,
+.custom-cursor-follower.is-touch-fading {
+  transition: width 0.3s ease, height 0.3s ease, background 0.3s ease, opacity 0.65s ease;
 }
 
 /* Page Transitions */

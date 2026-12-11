@@ -136,7 +136,7 @@
     }, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.02;
     // Enable dithering to fix 8-bit banding/stepping artifacts on smooth subtle light breathing
     renderer.dithering = true;
     renderer.shadowMap.enabled = !isMobile;
@@ -237,20 +237,22 @@
   // Lighting — global ambience + ONE shared rig that follows focus
   // ─────────────────────────────────────────────────────────────
   function buildLighting() {
-    scene.add(new THREE.AmbientLight(0x404060, 0.5));
-    scene.add(new THREE.HemisphereLight(0x223344, 0x000000, 0.4));
+    // Balanced r170 physical-unit ambience so black solder-mask components & colonnade stay crisp
+    scene.add(new THREE.AmbientLight(0x505878, 1.15));
+    scene.add(new THREE.HemisphereLight(0x445577, 0x0c0d14, 0.9));
 
-    // Faint cool fill from the front so pedestal faces are never pitch black
-    const fill = new THREE.DirectionalLight(0x8899bb, 0.18);
-    fill.position.set(0, 4, 10);
+    // Cool front gallery fill so pedestals and background pillars retain architectural depth
+    const fill = new THREE.DirectionalLight(0xaabbe0, 0.65);
+    fill.position.set(0, 4.5, 10);
     scene.add(fill);
   }
 
   function buildLightRig() {
     rig = {};
 
-    // Primary overhead spotlight — follows the focused pedestal (casts crisp shadow onto pedestal top)
-    rig.spot = new THREE.SpotLight(0xfff2dd, 4.2, ARC_RADIUS * 4, 0.42, 0.6, 1.2);
+    // Primary overhead spotlight — compensates r170 physical decay across 4.85m height
+    // so the pedestal top illuminates cleanly and casts a crisp PCB shadow
+    rig.spot = new THREE.SpotLight(0xfff5e6, 26.0, ARC_RADIUS * 4, 0.42, 0.58, 1.2);
     rig.spotTarget = new THREE.Object3D();
     scene.add(rig.spotTarget);
     rig.spot.target = rig.spotTarget;
@@ -262,21 +264,21 @@
     }
     scene.add(rig.spot);
 
-    // Front-angled gallery key light — illuminates the tilted PCB face directly from the viewer side
-    rig.frontKey = new THREE.SpotLight(0xfffaf2, 10.5, 9, 0.58, 0.72, 1.0);
+    // Front-angled gallery key light — balanced so black PCBs show detail without blowing out white PCBs
+    rig.frontKey = new THREE.SpotLight(0xfffaf4, 7.5, 9, 0.58, 0.75, 1.0);
     rig.frontKeyTarget = new THREE.Object3D();
     scene.add(rig.frontKeyTarget);
     rig.frontKey.target = rig.frontKeyTarget;
     scene.add(rig.frontKey);
 
-    // Cool-emerald rim light behind the focused exhibit for crisp metallic edge separation
-    rig.rim = new THREE.PointLight(0xc8fff0, 2.2, 5);
+    // Subtle cool-white rim light behind the focused exhibit for clean silhouette separation
+    rig.rim = new THREE.PointLight(0xd8ecff, 3.0, 5);
     scene.add(rig.rim);
 
-    // Two dim spots for the immediate neighbors (no shadows)
+    // Two spots for the immediate neighbors so the hall feels grand & three-dimensional
     rig.nSpots = [];
     for (let i = 0; i < 2; i++) {
-      const s = new THREE.SpotLight(0xfff2dd, 1.7, ARC_RADIUS * 4, 0.45, 0.7, 1.4);
+      const s = new THREE.SpotLight(0xfff2dd, 10.0, ARC_RADIUS * 4, 0.45, 0.7, 1.3);
       const tgt = new THREE.Object3D();
       scene.add(tgt);
       s.target = tgt;
@@ -442,7 +444,7 @@
   }
 
   function buildPedestals(entries) {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x12131c, metalness: 0.42, roughness: 0.34, envMapIntensity: 0.45 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x1b1d28, metalness: 0.35, roughness: 0.38, envMapIntensity: 0.55 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4ad52, metalness: 1.0, roughness: 0.22, envMapIntensity: 1.15 });
     const seg = isMobile ? 32 : 48;
 
@@ -733,6 +735,7 @@
           child.castShadow = !isMobile && isFocusedNow;
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
+          const isArmi = ped.entry.enhance === 'armi';
           mats.forEach(function (m) {
             if (!m) return;
             if (m.map) {
@@ -740,6 +743,17 @@
               if (maxAniso > 1) m.map.anisotropy = maxAniso;
             }
             if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+            // Tame specular glare & overexposure on bright/white solder-mask PCBs (e.g. 2Lights_v1)
+            if (!isArmi && m.isMeshStandardMaterial) {
+              if ((m.metalness || 0) < 0.35) {
+                m.roughness = Math.max(m.roughness || 0.5, 0.48);
+                m.envMapIntensity = 0.5;
+                if (m.color) {
+                  const lum = m.color.r * 0.299 + m.color.g * 0.587 + m.color.b * 0.114;
+                  if (lum > 0.72) m.color.multiplyScalar(0.80);
+                }
+              }
+            }
           });
         }
       });
@@ -1112,7 +1126,7 @@
     }
 
     // Rig breathing - slowed down for smooth transition without stepped flickering
-    if (rig) rig.spot.intensity = 4.2 + Math.sin(t * 1.0) * 0.35;
+    if (rig) rig.spot.intensity = 26.0 + Math.sin(t * 1.0) * 1.8;
 
     // Exhibits: rotation, bobbing, grow-in; rings pulse; beams breathe
     pedestals.forEach(function (ped, i) {
@@ -1298,10 +1312,10 @@
       rightPanel.lookAt(0, 0, 0);
       envScene.add(rightPanel);
 
-      // Subtle emerald gallery accent rim from rear
+      // Neutral cool-white rear rim (prevents green color cast on stone pedestals)
       const rearRim = new THREE.Mesh(
         new THREE.PlaneGeometry(6, 1.8),
-        new THREE.MeshBasicMaterial({ color: 0x1ee8a8, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xdbe8ff, side: THREE.DoubleSide })
       );
       rearRim.position.set(0, 2.0, -5.5);
       rearRim.lookAt(0, 0, 0);

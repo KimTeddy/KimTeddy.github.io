@@ -839,3 +839,336 @@ body.light-mode .pcb-showcase__desc {
     font-size: var(--text-xl);
   }
 }
+
+/* ── Shared Project Detail Components (C1) ── */
+
+/* Spacing utilities */
+.project-mt-6 { margin-top: var(--space-6); }
+.project-mt-8 { margin-top: var(--space-8); }
+
+/* Demo Video Frame & 2-Column Video Grid */
+.project-video-frame {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+  background: #000;
+}
+
+.project-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.75rem;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.project-video-card {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.project-video-embed {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: #000;
+}
+
+.project-video-card__title {
+  margin-bottom: 0.35rem;
+}
+
+/* Code Architecture Cards (fixes B7 undefined CSS vars) */
+.project-code-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.project-code-card {
+  background: var(--bg-surface-solid);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-code-card__head {
+  background: rgba(0, 0, 0, 0.2);
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+body.light-mode .project-code-card__head {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.project-code-card__file {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  font-size: 1.1rem;
+}
+
+.project-code-card__tag {
+  margin: 0;
+}
+
+.project-code-card__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.project-code-card__code {
+  padding: 1.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: #a8b2d1;
+  background: #0d1117;
+  overflow-x: auto;
+  line-height: 1.6;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.project-code-card__code pre {
+  margin: 0;
+}
+
+.project-code-card__info {
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.project-code-card__title {
+  color: var(--text-primary);
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.project-code-card__desc {
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.project-inline-code {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+body.light-mode .project-inline-code {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.syn-kw  { color: #ff7b72; }
+.syn-num { color: #79c0ff; }
+.syn-cm  { color: #8b949e; }
+
+/* Media Cards & Power Formula Grid */
+.project-formula-grid {
+  max-width: 900px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+}
+
+.project-card--media {
+  padding: 0;
+  overflow: hidden;
+}
+
+.project-card--center {
+  text-align: center;
+}
+
+.project-card__header {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.project-card__header--sm {
+  font-size: 1.1em;
+}
+
+.project-card__media {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.project-card__media--4x3 {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.project-card__body {
+  padding: var(--space-6);
+}
+
+.project-formula__sub {
+  font-size: 0.9em;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-4);
+}
+
+.project-formula__expr {
+  font-family: var(--font-mono);
+  font-size: 1.2em;
+  line-height: 1.5;
+  margin-top: var(--space-4);
+}
+
+.project-formula__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.project-formula__result {
+  color: var(--text-accent);
+  font-size: 1.3em;
+}
+
+.project-frac {
+  display: inline-flex;
+  flex-direction: column;
+  text-align: center;
+  font-size: 0.9em;
+}
+
+.project-frac__num {
+  border-bottom: 1px solid currentColor;
+  padding: 0 4px;
+}
+
+.project-frac__den {
+  padding: 0 4px;
+}
+
+.project-text-strong {
+  color: var(--text-primary);
+}
+
+.project-mono-note {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* Role Matrix Table */
+.project-team-common {
+  margin-top: var(--space-10);
+  max-width: var(--container-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.project-team-common__title {
+  font-size: 1.2rem;
+  margin-bottom: var(--space-5);
+  text-align: center;
+}
+
+.project-role-scroll {
+  overflow-x: auto;
+}
+
+.project-role-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  min-width: 700px;
+}
+
+.project-role-table thead tr {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+body.light-mode .project-role-table thead tr {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.project-role-table th {
+  padding: var(--space-4) var(--space-2);
+  text-align: center;
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.project-role-table th:first-child {
+  padding: var(--space-4);
+  text-align: left;
+  font-weight: var(--weight-bold);
+  border-right: 1px solid var(--border-subtle);
+  width: 35%;
+}
+
+.project-role-table td {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+  vertical-align: middle;
+  font-size: 1.2rem;
+}
+
+.project-role-table td:first-child {
+  text-align: left;
+  border-right: 1px solid var(--border-subtle);
+  font-size: inherit;
+}
+
+.project-role-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.project-role-table .role-cell--yes {
+  color: var(--accent-primary);
+}
+
+.project-role-table .role-cell--no {
+  color: var(--text-tertiary);
+}
+
+.project-role-table .role-task-badge {
+  margin-bottom: 6px;
+}
+
+.project-role-table .role-task-desc {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .project-formula-grid {
+    grid-template-columns: 1fr;
+  }
+}

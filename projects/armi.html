@@ -225,9 +225,9 @@
         <h2 class="project-section__title">시연 영상</h2>
         <p class="project-section__desc">A.RM.I 시스템의 실제 동작 및 객체 인식 시연 과정입니다.</p>
       </div>
-      <div class="video-container"
-        style="max-width: var(--container-max); margin: 0 auto; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border-subtle); box-shadow: 0 20px 40px rgba(0,0,0,0.3);">
+      <div class="video-container project-video-frame">
         <iframe width="100%" height="100%" src="https://www.youtube.com/embed/RNpNJ6A_28k" title="YouTube video player"
+          loading="lazy"
           frameborder="0"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowfullscreen></iframe>
@@ -391,7 +391,7 @@
           </div>
         </div>
       </div>
-      <div class="project-diagrams" style="margin-top: var(--space-6);">
+      <div class="project-diagrams project-mt-6">
         <div class="project-diagram">
           <img src="../assets/projects/armi/images/flowchart-edge.png" alt="Edge Device Flowchart"
             class="project-diagram__img" loading="lazy">
@@ -470,54 +470,47 @@
         <h2 class="project-section__title">저전력 설계</h2>
         <p class="project-section__desc">실측 전력 소모 데이터 — 0.01Ω 센트 저항 전압 강하 + 전류계 측정</p>
       </div>
-      <div class="project-overview"
-        style="max-width: 900px; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6);">
-        <div class="project-card" style="padding: 0; overflow: hidden; text-align: center;">
-          <h3 class="project-card__title"
-            style="font-size: 1.1em; margin: 0; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle);">
+      <div class="project-overview project-formula-grid">
+        <div class="project-card project-card--media project-card--center">
+          <h3 class="project-card__title project-card__header project-card__header--sm">
             &lt;Peak Power Consumption&gt;</h3>
-          <img src="../assets/projects/armi/images/power-measure-v2.1-peak.webp" alt="Peak Power Measurement"
-            style="display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-bottom: 1px solid var(--border-subtle);">
-          <div style="padding: var(--space-6);">
-            <p class="project-card__desc"
-              style="font-size: 0.9em; color: var(--text-secondary); margin-bottom: var(--space-4);">(RF Module in Use)
+          <img src="../assets/projects/armi/images/power-measure-v2.1-peak.webp" alt="Peak Power Measurement" class="project-card__media project-card__media--4x3">
+          <div class="project-card__body">
+            <p class="project-card__desc project-formula__sub">(RF Module in Use)
             </p>
 
-            <div style="font-family: var(--font-mono); font-size: 1.2em; line-height: 1.5; margin-top: var(--space-4);">
-              <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px;">
+            <div class="project-formula__expr">
+              <div class="project-formula__row">
                 <span>3.7V ×</span>
-                <span style="display: inline-flex; flex-direction: column; text-align: center; font-size: 0.9em;">
-                  <span style="border-bottom: 1px solid currentColor; padding: 0 4px;">1.5mV</span>
-                  <span style="padding: 0 4px;">0.01Ω</span>
+                <span class="project-frac">
+                  <span class="project-frac__num">1.5mV</span>
+                  <span class="project-frac__den">0.01Ω</span>
                 </span>
                 <span>= 3.7V × 150mA</span>
               </div>
-              <strong style="color: var(--text-accent); font-size: 1.3em;">≈ 555mW</strong>
+              <strong class="project-formula__result">≈ 555mW</strong>
             </div>
           </div>
         </div>
 
-        <div class="project-card" style="padding: 0; overflow: hidden; text-align: center;">
-          <h3 class="project-card__title"
-            style="font-size: 1.1em; margin: 0; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle);">
+        <div class="project-card project-card--media project-card--center">
+          <h3 class="project-card__title project-card__header project-card__header--sm">
             &lt;Standby Mode Power Consumption&gt;</h3>
-          <img src="../assets/projects/armi/images/power-measure-v2-standby.jpg" alt="Standby Power Measurement"
-            style="display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-bottom: 1px solid var(--border-subtle);">
-          <div style="padding: var(--space-6);">
-            <p class="project-card__desc"
-              style="font-size: 0.9em; color: var(--text-secondary); margin-bottom: var(--space-4);">(MCU Power Save
+          <img src="../assets/projects/armi/images/power-measure-v2-standby.jpg" alt="Standby Power Measurement" class="project-card__media project-card__media--4x3">
+          <div class="project-card__body">
+            <p class="project-card__desc project-formula__sub">(MCU Power Save
               Mode + Modules Off + PIR Sensor in Use)</p>
 
-            <div style="font-family: var(--font-mono); font-size: 1.2em; line-height: 1.5; margin-top: var(--space-4);">
-              <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px;">
+            <div class="project-formula__expr">
+              <div class="project-formula__row">
                 <span>3.7V × 1.43mA</span>
               </div>
-              <strong style="color: var(--text-accent); font-size: 1.3em;">≈ 5.29mW</strong>
+              <strong class="project-formula__result">≈ 5.29mW</strong>
             </div>
           </div>
         </div>
       </div>
-      <div class="project-overview" style="margin-top: var(--space-8);">
+      <div class="project-overview project-mt-8">
         <div class="project-card">
           <h3 class="project-card__title">Standby Mode</h3>
           <p class="project-card__desc">
@@ -525,41 +518,35 @@
               확인하여 통신(가장 큰 전력 소모) 빈도를 최소화</strong>합니다. 타겟이 확인된 경우에만 서버로 이미지를 무선 전송한 후 다시 Standby 모드로 복귀합니다.
           </p>
         </div>
-        <div class="project-card" style="padding: 0; overflow: hidden;">
-          <h3 class="project-card__title"
-            style="margin: 0; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle);">
+        <div class="project-card project-card--media">
+          <h3 class="project-card__title project-card__header">
             3.3V On/Off MOSFET Circuit</h3>
-          <img src="../assets/projects/armi/images/lowpower-3v3onoff.png" alt="3.3V On/Off MOSFET Circuit"
-            style="display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border-subtle);">
-          <div style="padding: var(--space-6);">
+          <img src="../assets/projects/armi/images/lowpower-3v3onoff.png" alt="3.3V On/Off MOSFET Circuit" class="project-card__media">
+          <div class="project-card__body">
             <p class="project-card__desc">
               MOSFET 회로를 구성하여 이미지 센서와 RF 모듈의 전원을 차단하여, OV2640 이미지 센서와 RF 모듈의 대기 전력을 완전히 제거하였다.
             </p>
           </div>
         </div>
-        <div class="project-card" style="padding: 0; overflow: hidden;">
-          <h3 class="project-card__title"
-            style="margin: 0; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle);">
+        <div class="project-card project-card--media">
+          <h3 class="project-card__title project-card__header">
             Energy Harvesting</h3>
-          <img src="../assets/projects/armi/images/lowpower-mppt.png" alt="MPPT Charger Circuit"
-            style="display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border-subtle);">
-          <div style="padding: var(--space-6);">
+          <img src="../assets/projects/armi/images/lowpower-mppt.png" alt="MPPT Charger Circuit" class="project-card__media">
+          <div class="project-card__body">
             <p class="project-card__desc">
               MPPT(Maximum Power Point Tracking) 회로를 구성하여 태양광을 사용한 배터리 충전 효율을 극대화하였다.
             </p>
           </div>
         </div>
-        <div class="project-card" style="padding: 0; overflow: hidden;">
-          <h3 class="project-card__title"
-            style="margin: 0; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle);">
+        <div class="project-card project-card--media">
+          <h3 class="project-card__title project-card__header">
             객체인식 모델</h3>
-          <img src="../assets/projects/armi/images/lowpower-model-size.png" alt="NN Model Size"
-            style="display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border-subtle);">
-          <div style="padding: var(--space-6);">
+          <img src="../assets/projects/armi/images/lowpower-model-size.png" alt="NN Model Size" class="project-card__media">
+          <div class="project-card__body">
             <p class="project-card__desc">
               320 × 240 grayscale 이미지 객체인식 모델을 설계하여 Edge Device에 이식되는 모델의 크기, 연산량을 최소화하였다.<br><br>
-              <strong style="color: var(--text-primary);">NN 모델 Flash / RAM 사용 용량</strong><br>
-              <span style="font-family: var(--font-mono); font-size: 0.9em;">- Used Flash: 88.92 KiB<br>- Used RAM:
+              <strong class="project-text-strong">NN 모델 Flash / RAM 사용 용량</strong><br>
+              <span class="project-mono-note">- Used Flash: 88.92 KiB<br>- Used RAM:
                 625.87 KiB</span>
             </p>
           </div>
@@ -642,7 +629,7 @@
       </section>
 
       <!-- Edge Device & Enclosure -->
-      <div class="project-diagrams" style="margin-top: var(--space-6);">
+      <div class="project-diagrams project-mt-6">
         <div class="project-diagram">
           <img src="../assets/projects/armi/images/enclosure-front.jpg" alt="Enclosure Front"
             class="project-diagram__img" loading="lazy">
@@ -661,7 +648,7 @@
         </div>
       </div>
       <!-- RF USB Module -->
-      <div class="project-diagrams" style="margin-top: var(--space-6);">
+      <div class="project-diagrams project-mt-6">
         <div class="project-diagram">
           <img src="../assets/projects/armi/images/rf-usb-module-top.webp" alt="RF USB Module Top"
             class="project-diagram__img" loading="lazy">
@@ -828,241 +815,178 @@
           <a href="https://github.com/jungminhye" target="_blank" rel="noopener noreferrer" class="project-member__github">@jungminhye</a>
         </div>
       </div>
-      <div class="project-team-common"
-        style="margin-top: var(--space-10); max-width: var(--container-max); margin-left: auto; margin-right: auto;">
-        <h3 class="project-section__title"
-          style="font-size: 1.2rem; margin-bottom: var(--space-5); text-align: center;">역할 분담</h3>
-        <div style="overflow-x: auto;">
-          <table class="project-role-table"
-            style="width: 100%; border-collapse: separate; border-spacing: 0; background: var(--bg-surface); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); min-width: 700px;">
+      <div class="project-team-common">
+        <h3 class="project-section__title project-team-common__title">역할 분담</h3>
+        <div class="project-role-scroll">
+          <table class="project-role-table">
             <thead>
-              <tr style="background: rgba(255,255,255,0.02);">
-                <th
-                  style="padding: var(--space-4); text-align: left; font-weight: var(--weight-bold); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); width: 35%;">
+              <tr>
+                <th>
                   수행 내용</th>
-                <th
-                  style="padding: var(--space-4) var(--space-2); text-align: center; font-weight: var(--weight-medium); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle);">
+                <th>
                   KimTeddy</th>
-                <th
-                  style="padding: var(--space-4) var(--space-2); text-align: center; font-weight: var(--weight-medium); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle);">
+                <th>
                   iamgodjinsu</th>
-                <th
-                  style="padding: var(--space-4) var(--space-2); text-align: center; font-weight: var(--weight-medium); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle);">
+                <th>
                   jungminhye</th>
-                <th
-                  style="padding: var(--space-4) var(--space-2); text-align: center; font-weight: var(--weight-medium); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle);">
+                <th>
                   MoonScott</th>
-                <th
-                  style="padding: var(--space-4) var(--space-2); text-align: center; font-weight: var(--weight-medium); color: var(--text-primary); border-bottom: 1px solid var(--border-subtle);">
+                <th>
                   minjoll</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">기획 및 사양 분석</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">시스템 아키텍처 구상, 필요 부품 분석
+                <td>
+                  <span class="badge badge--accent role-task-badge">기획 및 사양 분석</span>
+                  <div class="role-task-desc">시스템 아키텍처 구상, 필요 부품 분석
                     및 선정</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">PCB 설계 및 HW 제작</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">회로 설계(KiCad), PCB
+                <td>
+                  <span class="badge badge--accent role-task-badge">PCB 설계 및 HW 제작</span>
+                  <div class="role-task-desc">회로 설계(KiCad), PCB
                     아트워크 및 하드웨어 조립</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">이미지 센서(OV2640) 제어</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">OV2640 레지스터 세팅 및 이미지
+                <td>
+                  <span class="badge badge--accent role-task-badge">이미지 센서(OV2640) 제어</span>
+                  <div class="role-task-desc">OV2640 레지스터 세팅 및 이미지
                     획득 제어</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">On-Device AI 설계</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">CNN 모델 설계 및 MCU 이식
+                <td>
+                  <span class="badge badge--accent role-task-badge">On-Device AI 설계</span>
+                  <div class="role-task-desc">CNN 모델 설계 및 MCU 이식
                   </div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">사용자 인터페이스(UI)</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">Qt 기반 모니터링 관리 프로그램 개발
+                <td>
+                  <span class="badge badge--accent role-task-badge">사용자 인터페이스(UI)</span>
+                  <div class="role-task-desc">Qt 기반 모니터링 관리 프로그램 개발
                   </div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">서버 YOLO 시스템 구축</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">PC 서버 환경 YOLOv4 모델 적용
+                <td>
+                  <span class="badge badge--accent role-task-badge">서버 YOLO 시스템 구축</span>
+                  <div class="role-task-desc">PC 서버 환경 YOLOv4 모델 적용
                     및 최적화</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">서버 이미지 통신 및 처리</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">서버-디바이스 간 이미지 데이터 통신
+                <td>
+                  <span class="badge badge--accent role-task-badge">서버 이미지 통신 및 처리</span>
+                  <div class="role-task-desc">서버-디바이스 간 이미지 데이터 통신
                     및 수신 처리</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">무선 통신 및 프로토콜</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">nRF24L01 기반 1:N 통신
+                <td>
+                  <span class="badge badge--accent role-task-badge">무선 통신 및 프로토콜</span>
+                  <div class="role-task-desc">nRF24L01 기반 1:N 통신
                     알고리즘 구현</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--text-tertiary); font-size: 1.2rem;">
+                <td class="role-cell--no">
                   -</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
               </tr>
               <tr>
-                <td
-                  style="padding: var(--space-4); border-right: 1px solid var(--border-subtle); vertical-align: middle;">
-                  <span class="badge badge--accent" style="margin-bottom: 6px;">문서화 및 성과 보고</span>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">보고서, 발표 자료 및 포스터 공동
+                <td>
+                  <span class="badge badge--accent role-task-badge">문서화 및 성과 보고</span>
+                  <div class="role-task-desc">보고서, 발표 자료 및 포스터 공동
                     제작</div>
                 </td>
-                <td
-                  style="padding: var(--space-4); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
-                <td
-                  style="padding: var(--space-4); text-align: center; vertical-align: middle; color: var(--accent-primary); font-size: 1.2rem;">
+                <td class="role-cell--yes">
                   ●</td>
               </tr>
             </tbody>

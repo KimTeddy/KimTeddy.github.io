@@ -129,9 +129,9 @@
         <h2 class="project-section__title">시연 영상</h2>
         <p class="project-section__desc">ZedBoard와 PMOD 키패드로 구현한 Mini Curling Game의 실제 작동 및 충돌·점수 알고리즘 시연 영상입니다.</p>
       </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.75rem; max-width: var(--container-max); margin: 0 auto;">
-        <div class="project-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-          <div style="aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-subtle); background: #000;">
+      <div class="project-video-grid">
+        <div class="project-card project-video-card">
+          <div class="project-video-embed">
             <iframe width="100%" height="100%" src="https://www.youtube.com/embed/kMXLUSBVb8M" title="Mini Curling Game 작동 영상"
               loading="lazy"
               frameborder="0"
@@ -140,12 +140,12 @@
               allowfullscreen></iframe>
           </div>
           <div>
-            <h3 class="project-card__title" style="margin-bottom: 0.35rem;">🎮 전체 게임 작동 영상</h3>
+            <h3 class="project-card__title project-video-card__title">🎮 전체 게임 작동 영상</h3>
             <p class="project-card__desc">PMOD 키패드 조작, 스톤 투구, 파워 게이지 및 브룸 스위핑 실제 플레이 시연</p>
           </div>
         </div>
-        <div class="project-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
-          <div style="aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-subtle); background: #000;">
+        <div class="project-card project-video-card">
+          <div class="project-video-embed">
             <iframe width="100%" height="100%" src="https://www.youtube.com/embed/TDfz1sOkxdo" title="Mini Curling Game 충돌 및 점수 알고리즘 영상"
               loading="lazy"
               frameborder="0"
@@ -154,7 +154,7 @@
               allowfullscreen></iframe>
           </div>
           <div>
-            <h3 class="project-card__title" style="margin-bottom: 0.35rem;">💥 충돌 및 점수 알고리즘 영상</h3>
+            <h3 class="project-card__title project-video-card__title">💥 충돌 및 점수 알고리즘 영상</h3>
             <p class="project-card__desc">스톤 간 충돌 물리 판정과 과녁 중심 거리 기반 자동 점수 계산 로직 시연</p>
           </div>
         </div>
@@ -222,58 +222,58 @@
         <p class="project-section__desc">Verilog HDL을 활용한 주요 모듈의 코드 설계 및 논리 구조입니다. GitHub 리포지토리의 실제 코드를 분석하여 작성되었습니다.</p>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 2rem;">
+      <div class="project-code-stack">
         <!-- Code Card 1 -->
-        <div style="background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column;">
-          <div style="background: rgba(0,0,0,0.2); padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <span style="font-family: monospace; color: var(--text-1); font-weight: 600; font-size: 1.1rem;">scoring.v</span>
-            <span class="project-hero__tag" style="margin:0;">FSM & Scoring Logic</span>
+        <div class="project-code-card">
+          <div class="project-code-card__head">
+            <span class="project-code-card__file">scoring.v</span>
+            <span class="project-hero__tag project-code-card__tag">FSM & Scoring Logic</span>
           </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
-            <div style="padding: 1.5rem; font-family: monospace; font-size: 0.85rem; color: #a8b2d1; background: #0d1117; overflow-x: auto; line-height: 1.6; border-right: 1px solid var(--border);">
-<pre style="margin:0;"><code><span style="color:#ff7b72;">always @</span>(<span style="color:#ff7b72;">posedge</span> clk, <span style="color:#ff7b72;">posedge</span> rst) <span style="color:#ff7b72;">begin</span>
-    <span style="color:#ff7b72;">if</span>(rst) c_state &lt;= WAIT;
-    <span style="color:#ff7b72;">else</span>    c_state &lt;= n_state;
-<span style="color:#ff7b72;">end</span>
+          <div class="project-code-card__body">
+            <div class="project-code-card__code">
+<pre><code><span class="syn-kw">always @</span>(<span class="syn-kw">posedge</span> clk, <span class="syn-kw">posedge</span> rst) <span class="syn-kw">begin</span>
+    <span class="syn-kw">if</span>(rst) c_state &lt;= WAIT;
+    <span class="syn-kw">else</span>    c_state &lt;= n_state;
+<span class="syn-kw">end</span>
 
-<span style="color:#8b949e;">// 거리 기반 점수 계산 State Machine</span>
-<span style="color:#ff7b72;">always @</span>(*) <span style="color:#ff7b72;">begin</span>
-    <span style="color:#ff7b72;">case</span> (c_state)
-        WAIT:    <span style="color:#ff7b72;">begin</span> <span style="color:#ff7b72;">if</span>(calc_trigger) n_state=ORDERSTART; <span style="color:#ff7b72;">else</span> n_state=WAIT; <span style="color:#ff7b72;">end</span>
-        ORDER0:  <span style="color:#ff7b72;">begin</span> n_state=ORDER1; <span style="color:#ff7b72;">end</span>
+<span class="syn-cm">// 거리 기반 점수 계산 State Machine</span>
+<span class="syn-kw">always @</span>(*) <span class="syn-kw">begin</span>
+    <span class="syn-kw">case</span> (c_state)
+        WAIT:    <span class="syn-kw">begin</span> <span class="syn-kw">if</span>(calc_trigger) n_state=ORDERSTART; <span class="syn-kw">else</span> n_state=WAIT; <span class="syn-kw">end</span>
+        ORDER0:  <span class="syn-kw">begin</span> n_state=ORDER1; <span class="syn-kw">end</span>
         ...
-        SCOREA0: <span style="color:#ff7b72;">begin</span> <span style="color:#ff7b72;">if</span>(order[<span style="color:#79c0ff;">0</span>]%<span style="color:#79c0ff;">2</span>==<span style="color:#79c0ff;">0</span> &amp;&amp; max_count&gt;=<span style="color:#79c0ff;">0</span>) n_state=SCOREA1; <span style="color:#ff7b72;">else</span> n_state=SCOREB0; <span style="color:#ff7b72;">end</span>
-    <span style="color:#ff7b72;">endcase</span>
-<span style="color:#ff7b72;">end</span></code></pre>
+        SCOREA0: <span class="syn-kw">begin</span> <span class="syn-kw">if</span>(order[<span class="syn-num">0</span>]%<span class="syn-num">2</span>==<span class="syn-num">0</span> &amp;&amp; max_count&gt;=<span class="syn-num">0</span>) n_state=SCOREA1; <span class="syn-kw">else</span> n_state=SCOREB0; <span class="syn-kw">end</span>
+    <span class="syn-kw">endcase</span>
+<span class="syn-kw">end</span></code></pre>
             </div>
-            <div style="padding: 2rem; display: flex; flex-direction: column; justify-content: center;">
-              <h3 style="color: var(--text-1); margin-bottom: 0.75rem; font-size: 1.25rem;">정교한 스테이트 머신(FSM) 설계</h3>
-              <p style="color: var(--text-2); line-height: 1.6;">게임의 턴 진행, 스톤 투구 순서, 과녁 중앙과의 거리 계산, 그리고 랭킹 산정까지 복잡한 과정들을 유한 상태 기계(Finite State Machine)로 모델링했습니다. 클럭 엣지에 동기화되어 충돌 없이 순차적으로 실행되도록 제어 로직을 구현했습니다.</p>
+            <div class="project-code-card__info">
+              <h3 class="project-code-card__title">정교한 스테이트 머신(FSM) 설계</h3>
+              <p class="project-code-card__desc">게임의 턴 진행, 스톤 투구 순서, 과녁 중앙과의 거리 계산, 그리고 랭킹 산정까지 복잡한 과정들을 유한 상태 기계(Finite State Machine)로 모델링했습니다. 클럭 엣지에 동기화되어 충돌 없이 순차적으로 실행되도록 제어 로직을 구현했습니다.</p>
             </div>
           </div>
         </div>
 
         <!-- Code Card 2 -->
-        <div style="background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column;">
-          <div style="background: rgba(0,0,0,0.2); padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <span style="font-family: monospace; color: var(--text-1); font-weight: 600; font-size: 1.1rem;">circle.v & distance_t.v</span>
-            <span class="project-hero__tag" style="margin:0;">Geometric Graphics</span>
+        <div class="project-code-card">
+          <div class="project-code-card__head">
+            <span class="project-code-card__file">circle.v & distance_t.v</span>
+            <span class="project-hero__tag project-code-card__tag">Geometric Graphics</span>
           </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
-            <div style="padding: 1.5rem; font-family: monospace; font-size: 0.85rem; color: #a8b2d1; background: #0d1117; overflow-x: auto; line-height: 1.6; border-right: 1px solid var(--border);">
-<pre style="margin:0;"><code><span style="color:#8b949e;">// 픽셀 좌표(x,y)와 중심 좌표(cir_x,cir_y) 간의 거리 제곱</span>
-<span style="color:#ff7b72;">assign</span> distance = (((cir_x-x)*(cir_x-x)) + ((cir_y-y)*(cir_y-y)));
+          <div class="project-code-card__body">
+            <div class="project-code-card__code">
+<pre><code><span class="syn-cm">// 픽셀 좌표(x,y)와 중심 좌표(cir_x,cir_y) 간의 거리 제곱</span>
+<span class="syn-kw">assign</span> distance = (((cir_x-x)*(cir_x-x)) + ((cir_y-y)*(cir_y-y)));
 
-<span style="color:#8b949e;">// 반지름의 제곱과 비교하여 원 내부 픽셀 판정 (출력 제어)</span>
-<span style="color:#ff7b72;">assign</span> circle_on = (cir_r*cir_r &gt;= distance)? <span style="color:#79c0ff;">1</span> : <span style="color:#79c0ff;">0</span>; 
+<span class="syn-cm">// 반지름의 제곱과 비교하여 원 내부 픽셀 판정 (출력 제어)</span>
+<span class="syn-kw">assign</span> circle_on = (cir_r*cir_r &gt;= distance)? <span class="syn-num">1</span> : <span class="syn-num">0</span>; 
 
-<span style="color:#8b949e;">// 동일한 로직을 응용한 스톤-타겟 거리 계산</span>
-<span style="color:#ff7b72;">assign</span> distance_sq = (((target_x-stone_x)*(target_x-stone_x)) + 
+<span class="syn-cm">// 동일한 로직을 응용한 스톤-타겟 거리 계산</span>
+<span class="syn-kw">assign</span> distance_sq = (((target_x-stone_x)*(target_x-stone_x)) + 
                       ((target_y-stone_y)*(target_y-stone_y)));</code></pre>
             </div>
-            <div style="padding: 2rem; display: flex; flex-direction: column; justify-content: center;">
-              <h3 style="color: var(--text-1); margin-bottom: 0.75rem; font-size: 1.25rem;">기하학적 렌더링 및 연산 최적화</h3>
-              <p style="color: var(--text-2); line-height: 1.6;">모니터 출력에 필요한 원 그리기(스톤, 타겟)와 점수 산정을 위한 거리 비교를 피타고라스 정리(<code style="background:rgba(255,255,255,0.1); padding:0.1rem 0.3rem; border-radius:4px;">x² + y² ≤ r²</code>) 기반의 Combinational Logic으로 구현했습니다. 하드웨어에서 무거운 제곱근 연산을 생략하고 거리의 제곱값만으로 비교하여 자원을 크게 최적화했습니다.</p>
+            <div class="project-code-card__info">
+              <h3 class="project-code-card__title">기하학적 렌더링 및 연산 최적화</h3>
+              <p class="project-code-card__desc">모니터 출력에 필요한 원 그리기(스톤, 타겟)와 점수 산정을 위한 거리 비교를 피타고라스 정리(<code class="project-inline-code">x² + y² ≤ r²</code>) 기반의 Combinational Logic으로 구현했습니다. 하드웨어에서 무거운 제곱근 연산을 생략하고 거리의 제곱값만으로 비교하여 자원을 크게 최적화했습니다.</p>
             </div>
           </div>
         </div>

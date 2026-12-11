@@ -41,11 +41,15 @@
   let armiState = null;
   let stageSpots = [];      // Stage spotlight rigs for dramatic PCB showcase
   let lightIntroStartTime = null; // Track when the light intro animation starts
+  let ambientDust = null;   // Subtle floating dust motes inside the spotlight cone
+  let sharedBeamAlphaMap = null;
 
   // "Home" state — normal viewing in the showcase section
   // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, and lowered.
-  const homeCameraPos = new THREE.Vector3(0.55, 0.10, 0.55);
-  const homeModelY = 0.05; // Raised slightly so it doesn't clip the floor
+  const homeCameraPos = new THREE.Vector3(0.42, 0.09, 0.42);
+  let homeModelY = 0.06; // Base center Y (auto-adjusted above floor after tilted Box3 measurement)
+  const FLOOR_Y = -0.09;
+  const RING_Y = -0.088;
 
   // Reveal state
   let revealRunning = false;
@@ -85,7 +89,7 @@
     scene = new THREE.Scene();
 
     camera = new THREE.PerspectiveCamera(
-      40, container.clientWidth / container.clientHeight, 0.01, 100
+      40, container.clientWidth / container.clientHeight, 0.005, 100
     );
     camera.position.copy(homeCameraPos);
 
@@ -101,12 +105,19 @@
         isSoftwareRenderer = /SwiftShader|llvmpipe|Software|Microsoft Basic Render/i.test(gpuName);
       }
     } catch (_) { /* ignore */ }
-    renderer.setPixelRatio((isMobile || isSoftwareRenderer) ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setPixelRatio((isMobile || isSoftwareRenderer) ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
+
+    // ── Procedural Studio Softbox IBL (gives realistic metallic reflections on gold vias, solder pads, IC pins & USB-C shield) ──
+    const studioEnvMap = createStudioEnvMap(renderer);
+    if (studioEnvMap) {
+      scene.environment = studioEnvMap;
+    }
 
     // Handle GPU context loss gracefully (pause loop + show fallback, resume on restore)
     let ctxNotice = null;
@@ -137,45 +148,103 @@
     controls.enablePan = true; // 우클릭 시점 이동 허용
     controls.autoRotate = false; // 트러스가 같이 도는 것을 막기 위해 카메라 자동 회전 비활성화
     controls.autoRotateSpeed = 1.5;
-    controls.maxPolarAngle = Math.PI * 0.85;
-    controls.minPolarAngle = Math.PI * 0.15;
-    controls.minDistance = 0.1;
+    controls.maxPolarAngle = Math.PI * 0.54;
+    controls.minPolarAngle = Math.PI * 0.12;
+    controls.minDistance = 0.06;
     controls.maxDistance = 5.0; // Allowed to zoom out to see the whole stage
 
     renderer.domElement.addEventListener('wheel', (e) => {
-      if (!e.shiftKey) e.stopImmediatePropagation();
-    }, true);
+      if (!e.shiftKey) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      // On Windows Chrome/Edge, Shift+Wheel converts deltaY into deltaX (deltaY === 0),
+      // which Three.js r128 OrbitControls ignores. Remap deltaX → deltaY so Shift+Scroll zooms reliably.
+      if (e.deltaY === 0 && e.deltaX !== 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        renderer.domElement.dispatchEvent(new WheelEvent('wheel', {
+          deltaY: e.deltaX,
+          deltaX: 0,
+          deltaMode: e.deltaMode,
+          shiftKey: true,
+          cancelable: true,
+          bubbles: false
+        }));
+      }
+    }, { capture: true, passive: false });
 
     // ── Lighting for main scene ──
     addLighting(scene, true, isMobile); // Added `true` to register stage spots for animation
 
-    // ── Floor + glow ring ──
+    // ── Floor + precision turntable ring + soft contact shadow ──
     turntableGroup = new THREE.Group();
     scene.add(turntableGroup);
 
-    const floorSegments = isMobile ? 32 : 64;
-    const floorGeo = new THREE.CircleGeometry(0.8, floorSegments);
+    const floorSegments = isMobile ? 32 : 56;
+    const floorTex = createTurntableFloorTexture();
+    const floorGeo = new THREE.CircleGeometry(0.85, floorSegments);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x111118, metalness: 0.8, roughness: 0.3,
-      transparent: true, opacity: 0.5
+      color: 0x0b0c14,
+      map: floorTex,
+      metalness: 0.55,
+      roughness: 0.48,
+      envMapIntensity: 0.3,
+      transparent: true,
+      opacity: 0.92,
+      dithering: true
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.05;
+    floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
     turntableGroup.add(floor);
 
-    const ringGeo = new THREE.RingGeometry(0.18, 0.2, floorSegments);
+    // Soft radial contact shadow directly beneath the levitating PCB
+    const contactShadowTex = createContactShadowTexture();
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.38, 0.38),
+      new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = FLOOR_Y + 0.001;
+    turntableGroup.add(contactShadow);
+
+    // Primary crisp accent ring + outer subtle glow halo ring
+    const ringGeo = new THREE.RingGeometry(0.185, 0.197, floorSegments);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x00e5a0, transparent: true, opacity: 0.3, side: THREE.DoubleSide
+      color: 0x00e5a0, transparent: true, opacity: 0.48,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.04;
+    ring.position.y = RING_Y;
     turntableGroup.add(ring);
+
+    const outerRingGeo = new THREE.RingGeometry(0.205, 0.232, floorSegments);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0x3b82f6, transparent: true, opacity: 0.14,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = RING_Y - 0.0005;
+    turntableGroup.add(outerRing);
+
+    // Subtle floating dust motes in the stage spotlight cone
+    ambientDust = createAmbientDust(isMobile ? 18 : 36);
+    scene.add(ambientDust);
 
     // ── Reveal Scene (separate, for fullscreen intro) ──
     revealScene = new THREE.Scene();
+    if (studioEnvMap) {
+      revealScene.environment = studioEnvMap;
+    }
     revealCamera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.01, 100);
     // Mobile: lightweight reveal lighting (PCB model only, no truss/stage lights)
     // PC: full lighting with truss and stage structures
@@ -216,9 +285,8 @@
       // maxTouchPoints = 터치 포인트 개수, any-pointer:coarse = 손가락 등 거친 포인터 존재,
       // ontouchstart = 구형 브라우저 폴백. 셋 중 하나라도 참이면 터치 기기로 봅니다.
       const isTouchDevice =
-        (navigator.maxTouchPoints || navigator.msMaxTouchPoints || 0) > 0 ||
-        window.matchMedia('(any-pointer: coarse)').matches ||
-        'ontouchstart' in window;
+        window.matchMedia('(pointer: coarse)').matches ||
+        isMobileDevice;
       if (isTouchDevice) {
         controlHint.classList.add('pcb-showcase__hint--touch');
         controlHint.innerHTML =
@@ -262,7 +330,7 @@
     targetScene.add(fillBelow);
 
     // Key Light — same position as PC but no shadow (mobile reveal doesn't need it)
-    const keySpot = new THREE.SpotLight(0xffffff, 3.0, 5, 0.6, 0.5, 1);
+    const keySpot = new THREE.SpotLight(0xffffff, 9.0, 5, 0.6, 0.5, 1);
     keySpot.position.set(0.25, 0.5, 0.75);
     keySpot.target.position.set(0, 0, 0);
     keySpot.castShadow = false; // No shadows in mobile reveal
@@ -285,15 +353,27 @@
     targetScene.add(fillBelow);
 
     // ── Key Light (Diagonal from Left of Camera, ~30 degrees) ──
-    const keySpot = new THREE.SpotLight(0xffffff, 3.0, 5, 0.6, 0.5, 1);
-    keySpot.position.set(0.25, 0.5, 0.75); // ~30 degrees left of camera
-    keySpot.target.position.set(0, 0, 0);
+    const keySpot = new THREE.SpotLight(0xfffaf2, 6.5, 5, 0.56, 0.55, 1);
+    keySpot.position.set(0.28, 0.52, 0.72); // ~30 degrees left of camera
+    keySpot.target.position.set(0, 0.05, 0);
     keySpot.castShadow = true;
-    keySpot.shadow.mapSize.set(isMobileScene ? 512 : 1024, isMobileScene ? 512 : 1024);
-    keySpot.shadow.bias = -0.001;
-    keySpot.shadow.normalBias = 0.02; // Fix shadow banding/acne on grazing angles
+    const shadowRes = isMobileScene ? 512 : 1024;
+    keySpot.shadow.mapSize.set(shadowRes, shadowRes);
+    keySpot.shadow.camera.near = 0.2;
+    keySpot.shadow.camera.far = 2.4;
+    keySpot.shadow.bias = -0.0005;
+    keySpot.shadow.normalBias = 0.01;
     targetScene.add(keySpot);
     targetScene.add(keySpot.target);
+
+    // ── Studio 3-Point Rim & Warm Fill (carves crisp metallic edges & IC silhouettes) ──
+    const emeraldRim = new THREE.DirectionalLight(0x38f2b8, 0.55);
+    emeraldRim.position.set(-0.55, 0.38, -0.65);
+    targetScene.add(emeraldRim);
+
+    const warmSideFill = new THREE.DirectionalLight(0xffe6cc, 0.4);
+    warmSideFill.position.set(0.65, 0.30, -0.25);
+    targetScene.add(warmSideFill);
 
     // ── Build Square Metal Truss Structure ──
     const trussSize = 0.30; // Smaller truss at the top
@@ -348,32 +428,43 @@
     // 3 Colors: Cool White, White, Warm White
     const colors = [0xe0f0ff, 0xffffff, 0xfff4e0];
 
+    // Share geometries & base materials across all 20 perimeter fixtures (cuts GPU allocations ~20x)
+    const bracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.25, envMapIntensity: 0.55 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.32, envMapIntensity: 0.55 });
+    const bTopGeo = new THREE.BoxGeometry(0.032, 0.002, 0.016);
+    const bArmGeo = new THREE.BoxGeometry(0.003, 0.035, 0.012);
+    const pinGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.034, 8);
+    pinGeo.rotateZ(Math.PI / 2);
+    const bodySegments = isMobileScene ? 8 : 12;
+    const bodyGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.04, bodySegments);
+    bodyGeo.rotateX(Math.PI / 2);
+    const bezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 6, bodySegments);
+    const lensGeo = new THREE.CircleGeometry(0.01, bodySegments);
+    const lensMats = colors.map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+    const beamDist = 3.8;
+    const beamWide = 0.145;
+    const beamGeo = new THREE.CylinderGeometry(0.011, beamWide, beamDist, isMobileScene ? 10 : 16, 1, true);
+    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.translate(0, 0, -beamDist / 2 - 0.0205);
+    const beamAlpha = getBeamAlphaMap();
+
     for (let i = 0; i < spotConfigs.length; i++) {
       const cfg = spotConfigs[i];
       const isCorner = Math.abs(cfg.x) > half - 0.01 && Math.abs(cfg.z) > half - 0.01;
-      const color = colors[i % 3]; // Alternate colors
-
-      // ONLY use real THREE.SpotLight for corners to preserve 60FPS performance.
-      const isReal = isCorner;
+      const colorIdx = i % 3;
+      const color = colors[colorIdx];
 
       // Fixture Group
       const fixtureGroup = new THREE.Group();
-      fixtureGroup.position.set(cfg.x, trussY - 0.02, cfg.z); // Attach to bottom rail
+      fixtureGroup.position.set(cfg.x, trussY - 0.02, cfg.z);
 
       const panGroup = new THREE.Group();
       fixtureGroup.add(panGroup);
 
-      // U-Bracket
-      const bracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.2 });
-
-      // Top plate attaching to truss
-      const bTopGeo = new THREE.BoxGeometry(0.032, 0.002, 0.016);
       const bTop = new THREE.Mesh(bTopGeo, bracketMat);
       bTop.position.y = 0.0;
       panGroup.add(bTop);
 
-      // Arms (longer downward to prevent clipping when tilted)
-      const bArmGeo = new THREE.BoxGeometry(0.003, 0.035, 0.012);
       const bArmL = new THREE.Mesh(bArmGeo, bracketMat);
       bArmL.position.set(-0.0145, -0.0165, 0);
       panGroup.add(bArmL);
@@ -382,78 +473,50 @@
       panGroup.add(bArmR);
 
       const headGroup = new THREE.Group();
-      headGroup.position.y = -0.03; // Lower pivot point (0.03 clearance handles 0.02 half-length of body)
+      headGroup.position.y = -0.03;
       panGroup.add(headGroup);
 
-      // Pivot pins connecting head to bracket
-      const pinGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.034, 8);
-      pinGeo.rotateZ(Math.PI / 2);
-      const pin = new THREE.Mesh(pinGeo, bracketMat);
-      headGroup.add(pin);
+      headGroup.add(new THREE.Mesh(pinGeo, bracketMat));
+      headGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
 
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.3 });
-
-      // Main Cylindrical Body
-      const bodySegments = isMobileScene ? 8 : 16;
-      const bodyGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.04, bodySegments);
-      bodyGeo.rotateX(Math.PI / 2);
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      headGroup.add(body);
-
-      // Sharp Bezel Ring (Torus)
-      const bezelSegments = isMobileScene ? 8 : 16;
-      const bezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 8, bezelSegments);
       const bezel = new THREE.Mesh(bezelGeo, bodyMat);
       bezel.position.z = -0.02;
       headGroup.add(bezel);
 
-      // Lens (Glowing face)
-      const lensGeo = new THREE.CircleGeometry(0.01, isMobileScene ? 8 : 16);
-      const lensMat = new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide });
-      const lens = new THREE.Mesh(lensGeo, lensMat);
-      lens.position.z = -0.0205; // sits slightly in front of the body face, inside the torus
+      const lens = new THREE.Mesh(lensGeo, lensMats[colorIdx]);
+      lens.position.z = -0.0205;
       headGroup.add(lens);
 
-      // Volumetric Beam (Fake Light)
-      const dist = 4.0; // Shoot far into the sky
-      const wide = 0.15; // Narrow, laser-like stage beam
-      // Truncated cone matching lens radius
-      const beamSegments = isMobileScene ? 12 : 32;
-      const beamGeo = new THREE.CylinderGeometry(0.011, wide, dist, beamSegments, 1, true);
-      beamGeo.rotateX(Math.PI / 2); // Top (+Y) to +Z. Base (-Y) to -Z.
-      beamGeo.translate(0, 0, -dist / 2 - 0.0205);
-
+      // Crisp volumetric stage beam on ALL fixtures (proper luminance alphaMap keeps beams distinct without haze)
+      const baseBeamOpacity = isCorner ? 0.095 : 0.068;
       const beamMat = new THREE.MeshBasicMaterial({
         color: color,
+        alphaMap: beamAlpha,
         transparent: true,
-        opacity: isCorner ? 0.08 : 0.06, // both corner and side beams visible
+        opacity: baseBeamOpacity,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide
       });
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      headGroup.add(beam);
+      headGroup.add(new THREE.Mesh(beamGeo, beamMat));
 
       targetScene.add(fixtureGroup);
 
-      // Target to aim at (180 degree opposite of previous UP-OUTWARD: now DOWN-INWARD criss-cross)
       const target = new THREE.Object3D();
-      // Mathematically inverted target to preserve exact angle
       const tx = -10.0 * cfg.x;
       const tz = -10.0 * cfg.z;
-      target.position.set(tx, -3.6, tz); // Aim deep into the floor for criss-cross effect
+      target.position.set(tx, -3.6, tz);
       targetScene.add(target);
 
       headGroup.lookAt(target.position);
 
       if (isMainScene) {
-        const phaseOffset = (cfg.x + cfg.z) * 4; // Wave effect
         stageSpots.push({
           target: target,
           panGroup: panGroup,
           head: headGroup,
           beamMat: beamMat,
-          baseOpacity: isCorner ? 0.08 : 0.06,
+          baseOpacity: baseBeamOpacity,
           baseX: tx,
           baseZ: tz,
           srcX: cfg.x,
@@ -517,16 +580,17 @@
     cLens.position.z = -0.0205;
     headGroup.add(cLens);
 
-    // Center beam (subtle volumetric light downwards)
-    const cDist = 4.0; // match perimeter lights
-    const cWide = 0.15; // match perimeter lights
-    const cBeamGeo = new THREE.CylinderGeometry(0.011, cWide, cDist, isMobileScene ? 12 : 32, 1, true);
+    // Center beam (volumetric light straight down onto the PCB)
+    const cDist = 3.8;
+    const cWide = 0.145;
+    const cBeamGeo = new THREE.CylinderGeometry(0.011, cWide, cDist, isMobileScene ? 12 : 20, 1, true);
     cBeamGeo.rotateX(Math.PI / 2);
     cBeamGeo.translate(0, 0, -cDist / 2 - 0.0205);
     const cBeamMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
+      alphaMap: getBeamAlphaMap(),
       transparent: true,
-      opacity: 0.04,
+      opacity: 0.065,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide
@@ -573,7 +637,7 @@
     // Always attach DRACOLoader so both desktop and mobile Draco-compressed GLBs decode smoothly
     if (typeof THREE.DRACOLoader !== 'undefined') {
       const dracoLoader = new THREE.DRACOLoader();
-      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
       loader.setDRACOLoader(dracoLoader);
     }
 
@@ -629,11 +693,30 @@
 
       // Tilt like a smartphone on a display stand (60 degrees back)
       pcbModel.rotation.x = Math.PI / 3;
-      pcbModel.position.y += homeModelY;
+      pcbModel.position.y = 0;
+      pcbModel.updateMatrixWorld(true);
+      const tiltedBox = new THREE.Box3().setFromObject(pcbModel);
+      // Guarantee the lowest corner of the tilted PCB always floats clear above the floor & glow ring
+      const minCenterY = (RING_Y + 0.03) - tiltedBox.min.y;
+      homeModelY = Math.max(homeModelY, minCenterY);
+      pcbModel.position.y = homeModelY;
+      controls.target.set(0, homeModelY, 0);
 
       // Apply ARMI PCB material enhancements, LED detection, and via splitting
       if (typeof ArmiPcbEnhance !== 'undefined') {
         armiState = ArmiPcbEnhance.process(pcbModel);
+      }
+
+      // Boost anisotropic filtering so angled silkscreen text & traces stay razor-sharp on close-up
+      const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+      if (maxAniso > 1) {
+        pcbModel.traverse((c) => {
+          if (!c.isMesh || !c.material) return;
+          const mats = Array.isArray(c.material) ? c.material : [c.material];
+          mats.forEach((m) => {
+            if (m && m.map) { m.map.anisotropy = maxAniso; m.map.needsUpdate = true; }
+          });
+        });
       }
 
       if (pcbModel) {
@@ -724,7 +807,7 @@
     revealRenderer.setClearColor(0x08080f, 0.75);
     revealRenderer.setSize(window.innerWidth, window.innerHeight);
     revealRenderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.0 : 2));
-    revealRenderer.outputEncoding = THREE.sRGBEncoding;
+    revealRenderer.outputColorSpace = THREE.SRGBColorSpace;
     if (isMobile) {
       // Mobile: no shadows in reveal (lightweight scene)
       revealRenderer.shadowMap.enabled = false;
@@ -1247,6 +1330,13 @@
     }
 
     controls.update();
+    // Prevent panning or orbiting below the floor plane so the floor never clips the PCB
+    if (controls.target.y < FLOOR_Y + 0.03) {
+      controls.target.y = FLOOR_Y + 0.03;
+    }
+    if (camera.position.y < FLOOR_Y + 0.02) {
+      camera.position.y = FLOOR_Y + 0.02;
+    }
     updateIntroFlight(); // 컨트롤이 계산한 위치를 인트로 비행 경로로 덮어씀
 
     if (pcbModel) {
@@ -1339,9 +1429,167 @@
       if (armiState && typeof ArmiPcbEnhance !== 'undefined') {
         ArmiPcbEnhance.animate(armiState, time, introElapsed);
       }
+
+      // ── Subtle ambient dust drift (rotation only — zero per-frame GPU buffer upload) ──
+      if (ambientDust) {
+        ambientDust.rotation.y += 0.035 * dt;
+      }
     } // End of if (pcbModel)
 
     renderer.render(scene, camera);
+  }
+
+  // ─────────────────────────────────────────────
+  //  PROCEDURAL STUDIO IBL, FLOOR, BEAMS & DUST
+  // ─────────────────────────────────────────────
+
+  function createStudioEnvMap(targetRenderer) {
+    if (typeof THREE.PMREMGenerator === 'undefined') return null;
+    try {
+      const pmrem = new THREE.PMREMGenerator(targetRenderer);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x070910);
+
+      // Overhead cool-white main softbox
+      const topBox = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 4),
+        new THREE.MeshBasicMaterial({ color: 0xeef6ff, side: THREE.DoubleSide })
+      );
+      topBox.position.set(0, 4.5, 1.0);
+      topBox.rotation.x = Math.PI / 2;
+      envScene.add(topBox);
+
+      // Left warm studio strip light (gives golden sheen to vias & copper pads)
+      const leftStrip = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.5, 1.8),
+        new THREE.MeshBasicMaterial({ color: 0xffe4c4, side: THREE.DoubleSide })
+      );
+      leftStrip.position.set(-4.2, 2.0, 2.2);
+      leftStrip.lookAt(0, 0, 0);
+      envScene.add(leftStrip);
+
+      // Right-back emerald accent strip (brand rim reflection on IC edges & pins)
+      const rightRim = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.5, 1.6),
+        new THREE.MeshBasicMaterial({ color: 0x22ffbb, side: THREE.DoubleSide })
+      );
+      rightRim.position.set(4.2, 1.6, -2.5);
+      rightRim.lookAt(0, 0, 0);
+      envScene.add(rightRim);
+
+      // Front-right cool fill panel
+      const frontFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.5, 2.0),
+        new THREE.MeshBasicMaterial({ color: 0x8fb8ff, side: THREE.DoubleSide })
+      );
+      frontFill.position.set(3.2, 1.2, 3.8);
+      frontFill.lookAt(0, 0, 0);
+      envScene.add(frontFill);
+
+      const envRT = pmrem.fromScene(envScene, 0.035);
+      pmrem.dispose();
+      return envRT.texture;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function createTurntableFloorTexture() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+
+    // Dark radial metallic base
+    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cx);
+    grad.addColorStop(0, '#1e2230');
+    grad.addColorStop(0.45, '#131520');
+    grad.addColorStop(0.85, '#0b0c12');
+    grad.addColorStop(1, '#07080c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Fine brushed concentric grooves
+    ctx.lineWidth = 1;
+    for (let r = 18; r < cx - 4; r += 5) {
+      ctx.strokeStyle = (r % 25 === 0) ? 'rgba(0, 229, 160, 0.08)' : 'rgba(255, 255, 255, 0.025)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle precision degree ticks around the inner ring
+    ctx.strokeStyle = 'rgba(0, 229, 160, 0.18)';
+    for (let deg = 0; deg < 360; deg += 15) {
+      const rad = deg * Math.PI / 180;
+      const inner = (deg % 45 === 0) ? cx * 0.24 : cx * 0.26;
+      const outer = cx * 0.29;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
+      ctx.lineTo(cx + Math.cos(rad) * outer, cy + Math.sin(rad) * outer);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createContactShadowTexture() {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+    g.addColorStop(0.5, 'rgba(0, 0, 0, 0.38)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function getBeamAlphaMap() {
+    if (sharedBeamAlphaMap) return sharedBeamAlphaMap;
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 128;
+    const ctx = c.getContext('2d');
+    // Three.js alphaMap reads the green channel luminance (black=0 transparent, white=255 opaque)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 4, 128);
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0.0, '#ffffff');
+    g.addColorStop(0.35, '#b0b0b0');
+    g.addColorStop(0.72, '#383838');
+    g.addColorStop(1.0, '#000000');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 4, 128);
+    sharedBeamAlphaMap = new THREE.CanvasTexture(c);
+    return sharedBeamAlphaMap;
+  }
+
+  function createAmbientDust(count) {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.08 + Math.random() * 0.42;
+      pos[i * 3] = Math.cos(a) * r;
+      pos[i * 3 + 1] = FLOOR_Y + 0.02 + Math.random() * 0.40;
+      pos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xb8ffee,
+      size: 0.0045,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    return new THREE.Points(geo, mat);
   }
 
   // ─────────────────────────────────────────────

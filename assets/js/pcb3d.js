@@ -570,8 +570,8 @@
   function loadModel() {
     const loader = new THREE.GLTFLoader();
 
-    // Mobile: use DRACOLoader for compressed mobile model
-    if (isMobileDevice && typeof THREE.DRACOLoader !== 'undefined') {
+    // Always attach DRACOLoader so both desktop and mobile Draco-compressed GLBs decode smoothly
+    if (typeof THREE.DRACOLoader !== 'undefined') {
       const dracoLoader = new THREE.DRACOLoader();
       dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
       loader.setDRACOLoader(dracoLoader);

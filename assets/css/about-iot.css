@@ -459,7 +459,7 @@ body.light-mode .iot-tip__desc {
   font-size: 8.5px;
   font-weight: 800;
   line-height: 1;
-  color: #00e5a0;
+  color: var(--accent-primary);
   text-shadow: 1px 1px 0 #000;
   pointer-events: none;
 }
@@ -704,7 +704,7 @@ body.light-mode .iot-chip-btn--accent {
   gap: 8px;
   padding: 7px 12px 7px 8px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #00e5a0 0%, #00c4b4 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, #00c4b4 100%);
   color: #06130e;
   border: 1px solid rgba(255, 255, 255, 0.35);
   font-weight: 800;

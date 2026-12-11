@@ -592,8 +592,8 @@ body.light-mode .link-icons img.invert-light {
   width: 3px;
   height: 12px;
   border-radius: 999px;
-  background: linear-gradient(to bottom, #ffffff, #ffe066, #00e5a0);
-  box-shadow: 0 0 10px #ffe066, 0 0 18px #00e5a0;
+  background: linear-gradient(to bottom, #ffffff, #ffe066, var(--accent-primary));
+  box-shadow: 0 0 10px #ffe066, 0 0 18px var(--accent-primary);
   z-index: 9992;
   pointer-events: none;
 }
@@ -684,7 +684,7 @@ body.light-mode .link-icons img.invert-light {
   border-radius: 999px;
   border: 1px solid rgba(var(--accent-primary-rgb), 0.55);
   background: rgba(var(--accent-primary-rgb), 0.12);
-  color: #00e5a0;
+  color: var(--accent-primary);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
@@ -693,7 +693,7 @@ body.light-mode .link-icons img.invert-light {
 }
 
 .breaker-hud__btn:hover {
-  background: #00e5a0;
+  background: var(--accent-primary);
   color: #0a0a0f;
   box-shadow: 0 0 20px rgba(var(--accent-primary-rgb), 0.5);
   transform: translateY(-1px);

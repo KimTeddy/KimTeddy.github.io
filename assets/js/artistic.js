@@ -553,6 +553,11 @@
 
   // 4. Card Tilt Effect (Smoothed & Sync with Shine)
   function initCardTilt() {
+    // Skip on touch-primary devices (no hover tilt, avoids overwriting mobile animations)
+    if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      return;
+    }
+
     // Only apply to Home, About, Skills
     const path = window.location.pathname;
     const page = path.split("/").pop();
@@ -563,35 +568,74 @@
 
     const cards = document.querySelectorAll('.card:not(.stat-item)');
     cards.forEach(card => {
-      let state = {
+      const state = {
         targetX: 0, targetY: 0,
         currentX: 0, currentY: 0,
-        isHovered: false
+        isHovered: false,
+        rafId: 0
       };
 
+      function startLoop() {
+        if (!state.rafId) {
+          state.rafId = requestAnimationFrame(update);
+        }
+      }
+
       card.addEventListener('mousemove', (e) => {
+        // Do not fight active skills boot / mobile 3D showcase transforms
+        if (card.closest('.is-boot-prep, .is-mobile-3d')) return;
+
         const rect = card.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
         const centerX = rect.width / 2;
         const centerY = rect.height / 2;
-        
+
         state.isHovered = true;
         const factor = card.classList.contains('card--tilt-subtle') ? 80 : 10;
         state.targetY = (x - centerX) / factor;
         state.targetX = (centerY - y) / factor;
+        startLoop();
       });
 
       card.addEventListener('mouseleave', () => {
         state.isHovered = false;
         state.targetX = 0;
         state.targetY = 0;
+        startLoop();
       });
 
       function update() {
+        state.rafId = 0;
+
+        // If boot animation took control, yield immediately
+        if (card.closest('.is-boot-prep, .is-mobile-3d')) {
+          state.isHovered = false;
+          state.currentX = 0;
+          state.currentY = 0;
+          state.targetX = 0;
+          state.targetY = 0;
+          card._tiltState = null;
+          return;
+        }
+
         // Smoothing (lerp)
         state.currentX += (state.targetX - state.currentX) * 0.1;
         state.currentY += (state.targetY - state.currentY) * 0.1;
+
+        const settled = !state.isHovered &&
+          Math.abs(state.currentX) < 0.015 &&
+          Math.abs(state.currentY) < 0.015;
+
+        if (settled) {
+          state.currentX = 0;
+          state.currentY = 0;
+          card.style.transform = '';
+          card._tiltState = null;
+          card.style.setProperty('--shine-x', '50%');
+          card.style.setProperty('--shine-y', '50%');
+          return;
+        }
 
         const rotateX = state.currentX;
         const rotateY = state.currentY;
@@ -599,16 +643,15 @@
 
         card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(${scale}, ${scale}, ${scale})`;
         card._tiltState = { rx: rotateX, ry: rotateY, scale: scale, p: 1000 };
-        
+
         // Sync shine with the smoothed rotation
         const shineX = 50 + (rotateY * 4);
         const shineY = 50 - (rotateX * 4);
         card.style.setProperty('--shine-x', `${shineX}%`);
         card.style.setProperty('--shine-y', `${shineY}%`);
 
-        requestAnimationFrame(update);
+        state.rafId = requestAnimationFrame(update);
       }
-      update();
     });
   }
 

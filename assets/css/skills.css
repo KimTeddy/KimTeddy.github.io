@@ -39,8 +39,97 @@
 }
 
 .skills-bento {
+  position: relative;
   display: grid; grid-template-columns: repeat(3,1fr);
   gap: var(--space-4);
+}
+html.is-skills-cinema,
+body.is-skills-cinema {
+  overflow-x: clip;
+  overscroll-behavior: none;
+}
+body.is-skills-cinema .page-wrapper {
+  overflow-x: clip;
+}
+body.is-skills-cinema .skills-header {
+  will-change: transform, opacity;
+  transform-origin: 50% 0%;
+}
+.skills-bento.is-mobile-3d {
+  perspective: 620px;
+  perspective-origin: 50% var(--cam-origin-y, 100px);
+}
+
+/* Soft top/bottom optical horizon vignette during mobile 3D fly-over */
+.skills-cinema-vignette {
+  position: fixed;
+  top: var(--nav-height);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0;
+  will-change: opacity;
+}
+.skills-cinema-vignette::before,
+.skills-cinema-vignette::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.skills-cinema-vignette::before {
+  top: 0;
+  height: 78px;
+  background: linear-gradient(to bottom, var(--bg-primary) 0%, color-mix(in srgb, var(--bg-primary) 72%, transparent) 42%, transparent 100%);
+}
+.skills-cinema-vignette::after {
+  bottom: 0;
+  height: 72px;
+  background: linear-gradient(to top, var(--bg-primary) 0%, color-mix(in srgb, var(--bg-primary) 65%, transparent) 42%, transparent 100%);
+}
+
+/* Floating live telemetry capsule shown while header glides past during 3D sweep */
+.skills-cinema-hud {
+  position: fixed;
+  top: calc(var(--nav-height) + 12px);
+  left: 50%;
+  transform: translate3d(-50%, -8px, 0);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+body.light-mode .skills-cinema-hud {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+.skills-cinema-hud__bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
+  transition: width 80ms linear;
 }
 .skill-category {
   position: relative;
@@ -68,6 +157,26 @@
 .skills-bento.is-boot-prep .skill-category.is-settled {
   border-color: var(--border-subtle);
   box-shadow: none;
+}
+
+/* Mobile 3D Cinema Runway overrides (placed after .is-boot-prep so rAF-driven transform/opacity never lag) */
+.skills-bento.is-mobile-3d.is-boot-prep .skill-category,
+.skills-bento.is-mobile-3d .skill-category {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+  transition: border-color 0.28s ease, box-shadow 0.34s ease;
+}
+.skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-cinema-focus,
+.skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
+  border-color: color-mix(in srgb, var(--accent-primary) 65%, transparent);
+  box-shadow: 0 26px 52px -12px rgba(0, 0, 0, 0.58),
+              0 0 34px color-mix(in srgb, var(--accent-primary) 24%, transparent);
+}
+body.light-mode .skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-cinema-focus,
+body.light-mode .skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
+  box-shadow: 0 24px 48px -14px rgba(15, 23, 42, 0.16),
+              0 0 28px color-mix(in srgb, var(--accent-primary) 22%, transparent);
 }
 
 /* Razor-sharp Mint Power-Rail Scanline Sweep (uses ::before only so .card::after hover spotlight stays intact) */

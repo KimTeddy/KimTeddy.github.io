@@ -126,7 +126,7 @@ window.ArmiPcbEnhance = (function () {
           localPos.copy(worldPos);
           model.worldToLocal(localPos);
 
-          var ledLight = new THREE.SpotLight(0xff0000, 1.5, 0.25, Math.PI / 2.1, 0.5, 1);
+          var ledLight = new THREE.SpotLight(0xff0000, 4.5, 0.25, Math.PI / 2.1, 0.5, 1);
           ledLight.position.copy(localPos);
           var lightTarget = new THREE.Object3D();
           lightTarget.position.copy(localPos);
@@ -165,11 +165,15 @@ window.ArmiPcbEnhance = (function () {
         }
 
         (Array.isArray(newMat) ? newMat : [newMat]).forEach(function (m) {
-          if (m.map) m.map.encoding = THREE.sRGBEncoding;
-          if (m.emissiveMap) m.emissiveMap.encoding = THREE.sRGBEncoding;
-          if (m.aoMap) m.aoMap.encoding = THREE.sRGBEncoding;
+          if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+          if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+          if (m.aoMap) m.aoMap.colorSpace = THREE.SRGBColorSpace;
 
-          if (mName.includes('metal') || mName.includes('solder') || mName.includes('iron') ||
+          if (mName.includes('pcb_front') || mName.includes('pcb_back')) {
+            m.roughness = 0.36;
+            m.metalness = 0.06;
+            m.envMapIntensity = 0.65;
+          } else if (mName.includes('metal') || mName.includes('solder') || mName.includes('iron') ||
               mName.includes('lead') || mName.includes('tin') || mName.includes('silver') ||
               mName.includes('pad')) {
             m.metalness = 1.0;
@@ -270,15 +274,109 @@ window.ArmiPcbEnhance = (function () {
     // ── 3. Via Splitting (PCB edge → FR4 + gold barrels) ─────
     splitPcbVias(model);
 
+    // ── 4. Batch Static Meshes by Material (cuts 300+ draw calls down to ~15) ──
+    var mergedStats = mergeStaticMeshes(model, ledMeshes, singleLedMeshes, castShadow, receiveShadow);
+
     console.log('[ArmiPcbEnhance] Processed — RGB LEDs:', ledMeshes.length,
       '| Sequence groups:', sequenceLedGroups.length,
-      '| LED lights:', ledLights.length);
+      '| LED lights:', ledLights.length,
+      mergedStats ? ('| Draw calls: ' + mergedStats.before + ' → ' + mergedStats.after) : '');
 
     return {
       ledMeshes: ledMeshes,
       ledLights: ledLights,
       sequenceLedGroups: sequenceLedGroups
     };
+  }
+
+  // Merge static non-LED meshes that share the same material + attribute layout
+  function mergeStaticMeshes(model, ledMeshes, singleLedMeshes, castShadow, receiveShadow) {
+    if (typeof THREE.mergeGeometries !== 'function') return null;
+
+    var dynamicSet = new Set();
+    for (var a = 0; a < ledMeshes.length; a++) dynamicSet.add(ledMeshes[a].mesh);
+    for (var b = 0; b < singleLedMeshes.length; b++) dynamicSet.add(singleLedMeshes[b].mesh);
+
+    model.updateMatrixWorld(true);
+    var invModelWorld = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    var relMat = new THREE.Matrix4();
+
+    var buckets = new Map();
+    var staticMeshes = [];
+
+    model.traverse(function (child) {
+      if (!child.isMesh || !child.geometry || !child.material || Array.isArray(child.material)) return;
+      if (dynamicSet.has(child)) return;
+      staticMeshes.push(child);
+    });
+
+    if (staticMeshes.length < 20) return null;
+
+    for (var i = 0; i < staticMeshes.length; i++) {
+      var mesh = staticMeshes[i];
+      var srcGeo = mesh.geometry;
+      if (!srcGeo.attributes || !srcGeo.attributes.position) continue;
+
+      var hasNormal = Boolean(srcGeo.attributes.normal);
+      var hasUv = Boolean(srcGeo.attributes.uv);
+      var key = mesh.material.uuid + '|' + (hasNormal ? 'N' : '') + (hasUv ? 'U' : '');
+
+      var g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+      // Keep only standard attributes so mergeGeometries never fails on mismatched extras
+      var attrNames = Object.keys(g.attributes);
+      for (var k = 0; k < attrNames.length; k++) {
+        var an = attrNames[k];
+        if (an !== 'position' && an !== 'normal' && an !== 'uv') {
+          g.deleteAttribute(an);
+        }
+      }
+      relMat.multiplyMatrices(invModelWorld, mesh.matrixWorld);
+      g.applyMatrix4(relMat);
+
+      if (!buckets.has(key)) {
+        buckets.set(key, { mat: mesh.material, geos: [], meshes: [] });
+      }
+      var bucket = buckets.get(key);
+      bucket.geos.push(g);
+      bucket.meshes.push(mesh);
+    }
+
+    var mergedGroup = new THREE.Group();
+    mergedGroup.name = 'ArmiMergedStatic';
+    var afterCount = dynamicSet.size;
+    var removedCount = 0;
+
+    buckets.forEach(function (bucket) {
+      if (bucket.geos.length < 2) {
+        bucket.geos.forEach(function (g) { g.dispose(); });
+        afterCount += bucket.meshes.length;
+        return;
+      }
+      var merged = THREE.mergeGeometries(bucket.geos, false);
+      bucket.geos.forEach(function (g) { g.dispose(); });
+      if (!merged) {
+        afterCount += bucket.meshes.length;
+        return;
+      }
+      var mergedMesh = new THREE.Mesh(merged, bucket.mat);
+      mergedMesh.castShadow = castShadow;
+      mergedMesh.receiveShadow = receiveShadow;
+      mergedGroup.add(mergedMesh);
+      afterCount += 1;
+
+      for (var m = 0; m < bucket.meshes.length; m++) {
+        var orig = bucket.meshes[m];
+        if (orig.parent) orig.parent.remove(orig);
+        if (orig.geometry) orig.geometry.dispose();
+        removedCount++;
+      }
+    });
+
+    if (removedCount > 0) {
+      model.add(mergedGroup);
+      return { before: staticMeshes.length + dynamicSet.size, after: afterCount };
+    }
+    return null;
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -422,11 +520,10 @@ window.ArmiPcbEnhance = (function () {
         var entry = state.ledMeshes[i];
         entry.mat.emissive.copy(ledColor);
         entry.mat.emissiveIntensity = 1.8 + Math.sin(time * 3) * 0.4;
-        entry.mat.needsUpdate = true;
       }
       for (var j = 0; j < state.ledLights.length; j++) {
         state.ledLights[j].color.copy(ledColor);
-        state.ledLights[j].intensity = 0.6 + Math.sin(time * 3) * 0.2;
+        state.ledLights[j].intensity = 1.8 + Math.sin(time * 3) * 0.6;
       }
     }
 
@@ -449,7 +546,6 @@ window.ArmiPcbEnhance = (function () {
         for (var m = 0; m < group.meshes.length; m++) {
           group.meshes[m].mat.emissive.setHex(colorHex);
           group.meshes[m].mat.emissiveIntensity = intensity;
-          group.meshes[m].mat.needsUpdate = true;
         }
       }
     }

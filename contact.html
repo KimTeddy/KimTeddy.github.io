@@ -117,13 +117,18 @@
   <script src="assets/js/animations.js"></script>
   <script src="assets/js/artistic.js"></script>
 
-  <!-- Three.js Library -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
-  <!-- CSS3DRenderer -->
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS3DRenderer.js" integrity="sha384-9VT8doZsDBlrp8/yB8FemEtIm616pA2epE7X2SR6VXCdmuqlMRV/dkCiaRNWPhl1" crossorigin="anonymous"></script>
-
+  <!-- Three.js r170 (ES Modules) + CSS3DRenderer -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="assets/js/three-r170.js"></script>
   <!-- Custom 3D Logic -->
-  <script src="assets/js/contact3d.js"></script>
+  <script type="module" src="assets/js/contact3d.js"></script>
 </body>
 </html>
 

@@ -274,13 +274,18 @@
   <script src="assets/js/animations.js"></script>
   <script src="assets/js/artistic.js"></script>
   <script src="assets/js/pixel-pet.js"></script>
-  <!-- Three.js + GLTFLoader for PCB 3D Showcase -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" integrity="sha384-fljlqkjWlmSFjkESkQvm77heIZpoWmXEOzlCA7kOpGUH+95Zk0yGfQieWM2q136E" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js" integrity="sha384-TNRcLasZnnfIJJskDY5XlrfmsKTjBSy98MtyLuX+3rQWRbpSQvtFIdikNpcOh3SN" crossorigin="anonymous"></script>
-  <script src="assets/projects/armi/pcb/armi-pcb-enhance.js"></script>
-  <script src="assets/js/pcb3d.js"></script>
+  <!-- Three.js r170 (ES Modules) for PCB 3D Showcase -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="assets/js/three-r170.js"></script>
+  <script type="module" src="assets/projects/armi/pcb/armi-pcb-enhance.js"></script>
+  <script type="module" src="assets/js/pcb3d.js"></script>
   <script>
     // Typing animation
     (function () {

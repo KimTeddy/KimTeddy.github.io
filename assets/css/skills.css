@@ -38,22 +38,31 @@
   box-shadow: 0 0 8px var(--accent-glow);
 }
 
+.page-wrapper {
+  overflow-x: clip;
+}
+#footer-placeholder {
+  contain: layout style;
+}
 .skills-bento {
   position: relative;
   display: grid; grid-template-columns: repeat(3,1fr);
   gap: var(--space-4);
+  contain: layout style;
 }
-html.is-skills-cinema,
-body.is-skills-cinema {
-  overflow-x: clip;
-  overscroll-behavior: none;
+/* Avoid expensive per-frame backdrop-filter FBO blur over moving 3D cards on mobile GPUs */
+.nav.nav--skills-cinema {
+  background: var(--bg-primary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-body.is-skills-cinema .page-wrapper {
-  overflow-x: clip;
+.bg-blobs.bg-blobs--cinema-paused {
+  display: none;
 }
-body.is-skills-cinema .skills-header {
+.skills-header.is-cinema-active {
   will-change: transform, opacity;
   transform-origin: 50% 0%;
+  contain: layout style;
 }
 .skills-bento.is-mobile-3d {
   perspective: 620px;
@@ -70,6 +79,7 @@ body.is-skills-cinema .skills-header {
   pointer-events: none;
   z-index: 40;
   opacity: 0;
+  contain: strict;
   will-change: opacity;
 }
 .skills-cinema-vignette::before,
@@ -91,45 +101,46 @@ body.is-skills-cinema .skills-header {
   background: linear-gradient(to top, var(--bg-primary) 0%, color-mix(in srgb, var(--bg-primary) 65%, transparent) 42%, transparent 100%);
 }
 
-/* Floating live telemetry capsule shown while header glides past during 3D sweep */
+/* Floating live telemetry capsule (fixed box + contain: strict = 0 document reflow on text updates) */
 .skills-cinema-hud {
   position: fixed;
   top: calc(var(--nav-height) + 12px);
   left: 50%;
+  width: 228px;
+  height: 32px;
   transform: translate3d(-50%, -8px, 0);
   z-index: 45;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 9px;
-  padding: 6px 14px 8px;
+  padding: 0 14px 2px;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: color-mix(in srgb, var(--bg-secondary) 94%, transparent);
   border: 1px solid var(--border-medium);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   letter-spacing: 0.04em;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   overflow: hidden;
+  contain: strict;
   will-change: transform, opacity;
-}
-body.light-mode .skills-cinema-hud {
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
 }
 .skills-cinema-hud__bar {
   position: absolute;
   left: 0;
+  right: 0;
   bottom: 0;
   height: 2px;
-  width: 0%;
   background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
-  transition: width 80ms linear;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  will-change: transform;
 }
 .skill-category {
   position: relative;
@@ -159,33 +170,45 @@ body.light-mode .skills-cinema-hud {
   box-shadow: none;
 }
 
-/* Mobile 3D Cinema Runway overrides (placed after .is-boot-prep so rAF-driven transform/opacity never lag) */
+/* Mobile 3D Cinema Runway overrides — 100% GPU compositor-only (zero box-shadow blur, zero per-chip layer churn) */
 .skills-bento.is-mobile-3d.is-boot-prep .skill-category,
 .skills-bento.is-mobile-3d .skill-category {
   backface-visibility: hidden;
   will-change: transform, opacity;
   transform-origin: 50% 50%;
-  transition: border-color 0.28s ease, box-shadow 0.34s ease;
+  contain: layout style paint;
+  transition: none;
+  border-color: var(--border-subtle);
+  box-shadow: none;
 }
-.skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-cinema-focus,
-.skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
-  border-color: color-mix(in srgb, var(--accent-primary) 65%, transparent);
-  box-shadow: 0 26px 52px -12px rgba(0, 0, 0, 0.58),
-              0 0 34px color-mix(in srgb, var(--accent-primary) 24%, transparent);
+.skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-powered {
+  border-color: var(--border-subtle);
+  box-shadow: none;
 }
-body.light-mode .skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-cinema-focus,
-body.light-mode .skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
-  box-shadow: 0 24px 48px -14px rgba(15, 23, 42, 0.16),
-              0 0 28px color-mix(in srgb, var(--accent-primary) 22%, transparent);
+/* Compositor-only (opacity-only) emerald bezel & top ambient glow on the focused 3D card */
+.skills-bento.is-mobile-3d .skill-category::after {
+  background: radial-gradient(
+    ellipse 88% 52% at 50% 0%,
+    color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%,
+    transparent 74%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--accent-primary) 72%, transparent);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+  will-change: opacity;
+}
+.skills-bento.is-mobile-3d .skill-category.is-cinema-focus::after {
+  opacity: 1;
 }
 
-/* Razor-sharp Mint Power-Rail Scanline Sweep (uses ::before only so .card::after hover spotlight stays intact) */
+/* Razor-sharp Mint Power-Rail Scanline Sweep (100% GPU transform-only, zero layout/paint) */
 .skills-bento.is-boot-prep .skill-category::before {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: -18%;
+  top: 0;
   height: 22%;
   background: linear-gradient(
     to bottom,
@@ -194,16 +217,18 @@ body.light-mode .skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
     color-mix(in srgb, var(--accent-primary) 65%, transparent) 96%,
     transparent 100%
   );
+  transform: translate3d(0, -120%, 0);
   opacity: 0;
   pointer-events: none;
+  will-change: transform, opacity;
   z-index: 2;
 }
 
 .skills-bento.is-boot-prep .skill-category.is-powered::before {
-  animation: pcbPowerSweep 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pcbPowerSweep 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* SMT Pick-and-Place Chip Mounting Motion */
+/* SMT Pick-and-Place Chip Mounting Motion (desktop per-chip stagger) */
 .skills-bento.is-boot-prep .skill-chip {
   opacity: 0;
   transform: perspective(500px) translate3d(0, -14px, 0) scale(1.16) rotateX(22deg);
@@ -218,16 +243,36 @@ body.light-mode .skills-bento.is-mobile-3d .skill-category.is-cinema-focus {
   transform: perspective(500px) translate3d(0, 0, 0) scale(1) rotateX(0deg);
 }
 
-/* One-Shot Solder-Reflow Brand Color Glint on Landing */
+/* Mobile 3D: animate chip rows on GPU compositor thread in 1 single class trigger per card (0 per-chip JS/layer churn) */
+.skills-bento.is-mobile-3d.is-boot-prep .skill-chip {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.skills-bento.is-mobile-3d.is-boot-prep .skill-category__items {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0);
+  will-change: transform, opacity;
+}
+.skills-bento.is-mobile-3d.is-boot-prep .skill-category.is-powered .skill-category__items {
+  animation: skillRowCascade 0.30s cubic-bezier(0.22, 1.18, 0.36, 1) var(--row-delay, 0ms) forwards;
+}
+
+/* One-Shot Solder-Reflow Brand Color Glint on Landing (desktop) */
 .skills-bento.is-boot-prep .skill-chip.is-glint {
   border-color: var(--c, var(--accent-primary));
   box-shadow: 0 0 14px color-mix(in srgb, var(--c, var(--accent-primary)) 55%, transparent);
 }
 
 @keyframes pcbPowerSweep {
-  0% { top: -22%; opacity: 0.95; }
-  80% { opacity: 0.85; }
-  100% { top: 105%; opacity: 0; }
+  0% { transform: translate3d(0, -120%, 0); opacity: 0.95; }
+  80% { opacity: 0.82; }
+  100% { transform: translate3d(0, 480%, 0); opacity: 0; }
+}
+
+@keyframes skillRowCascade {
+  0% { opacity: 0; transform: translate3d(0, -8px, 0) scale(1.03); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

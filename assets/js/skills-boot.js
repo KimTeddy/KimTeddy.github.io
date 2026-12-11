@@ -1,4 +1,4 @@
-/* skills-boot.js — PCB Power-Rail Sweep, SMT Chip Mounting & Mobile 3D Perspective Runway */
+/* skills-boot.js — PCB Power-Rail Sweep, SMT Chip Mounting & Off-Main-Thread WAAPI 3D Runway */
 (function () {
   'use strict';
 
@@ -30,7 +30,7 @@
   let floatHudTextEl = null;
   let floatHudBarEl = null;
 
-  // Store original titles so hex decode restores exact copy
+  // Store original titles so desktop hex decode restores exact copy
   cards.forEach((card) => {
     card.removeAttribute('data-animate');
     card.removeAttribute('data-delay');
@@ -77,22 +77,20 @@
     rafIds.push(requestAnimationFrame(step));
   }
 
-  function setStatus(mounted, done) {
+  function setStatus(mounted, done, skipStaticHud) {
     const total = allChips.length;
     const clamped = Math.min(total, mounted);
     const label = done
       ? `SYS READY · ${total} ICs MOUNTED`
       : `SMT MOUNT · ${String(clamped).padStart(2, '0')}/${total} ICs`;
 
-    if (statusTextEl) statusTextEl.textContent = label;
-    if (statusDotEl) statusDotEl.classList.toggle('is-ready', done);
+    if (!skipStaticHud) {
+      if (statusTextEl) statusTextEl.textContent = label;
+      if (statusDotEl) statusDotEl.classList.toggle('is-ready', done);
+    }
 
     if (floatHudTextEl) floatHudTextEl.textContent = label;
     if (floatHudDotEl) floatHudDotEl.classList.toggle('is-ready', done);
-    if (floatHudBarEl) {
-      const pct = total > 0 ? Math.min(100, (clamped / total) * 100) : 100;
-      floatHudBarEl.style.width = pct.toFixed(1) + '%';
-    }
   }
 
   function releaseBootClasses() {
@@ -154,7 +152,7 @@
     bento.classList.add('is-boot-prep');
     cards.forEach((c) => c.classList.remove('is-powered', 'is-settled'));
     allChips.forEach((ch) => ch.classList.remove('is-mounted', 'is-glint'));
-    setStatus(0, false);
+    setStatus(0, false, false);
 
     void bento.offsetWidth;
 
@@ -179,7 +177,7 @@
         timers.push(setTimeout(() => {
           chip.classList.add('is-mounted', 'is-glint');
           mountedCount++;
-          setStatus(mountedCount, mountedCount >= allChips.length);
+          setStatus(mountedCount, mountedCount >= allChips.length, false);
         }, chipDelay));
 
         timers.push(setTimeout(() => {
@@ -189,327 +187,293 @@
     });
 
     timers.push(setTimeout(() => {
-      setStatus(allChips.length, true);
+      setStatus(allChips.length, true, false);
       releaseBootClasses();
     }, maxFinishMs + 460));
   }
 
   function runMobileCinemaBoot() {
-    // Only launch 3D fly-over when starting at the top of the page
-    if (window.scrollY > 40) return false;
+    if (window.scrollY > 40 || typeof bento.animate !== 'function') return false;
 
-    // Measure untransformed layout metrics first so start/end frames match static layout to 0.0px
-    const navEl = document.querySelector('.nav');
-    const navH = navEl ? navEl.getBoundingClientRect().height : 56;
-    const bentoTop = bento.getBoundingClientRect().top;
-    const cardMetrics = cards.map((c) => ({
-      top: c.offsetTop,
-      height: c.offsetHeight,
-      center: c.offsetTop + c.offsetHeight * 0.5,
-      chips: Array.from(c.querySelectorAll('.skill-chip')),
-      titleEl: c.querySelector('.skill-category__title')
-    }));
-
-    const lastMetric = cardMetrics[cardMetrics.length - 1];
-    if (!lastMetric) return false;
-
-    const totalStackBottom = bentoTop + lastMetric.top + lastMetric.height;
-    if (totalStackBottom - window.innerHeight < 120) {
-      return false; // Everything already fits on screen
-    }
-
-    const camScreenY = navH + (window.innerHeight - navH) * 0.47;
-    const vpLocalY = camScreenY - bentoTop;
-    const trackStart = vpLocalY;
-    const trackCard0 = cardMetrics[0].center;
-    const trackEnd = lastMetric.center;
-
-    const sampleRamp = buildSpeedRamp();
-    const cardTriggered = new Array(cards.length).fill(false);
-    const cardPowerTime = new Float64Array(cards.length);
-    const chipStepsByCard = cards.map((_, idx) => {
-      const progress = idx / Math.max(1, cards.length - 1);
-      return Math.max(9, Math.round(24 - 14 * Math.pow(progress, 0.85)));
-    });
-
-    // Create subtle optical horizon vignette & floating live telemetry pill
-    const vignetteEl = document.createElement('div');
-    vignetteEl.className = 'skills-cinema-vignette';
-    vignetteEl.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(vignetteEl);
-
-    floatHudEl = document.createElement('div');
-    floatHudEl.className = 'skills-cinema-hud';
-    floatHudEl.setAttribute('aria-hidden', 'true');
-    floatHudEl.innerHTML =
-      '<span class="skills-boot-dot"></span>' +
-      '<span class="skills-cinema-hud__text">SMT MOUNT · 00/' + allChips.length + ' ICs</span>' +
-      '<span class="skills-cinema-hud__bar"></span>';
-    document.body.appendChild(floatHudEl);
-    floatHudDotEl = floatHudEl.querySelector('.skills-boot-dot');
-    floatHudTextEl = floatHudEl.querySelector('.skills-cinema-hud__text');
-    floatHudBarEl = floatHudEl.querySelector('.skills-cinema-hud__bar');
-
-    document.documentElement.classList.add('is-skills-cinema');
-    document.body.classList.add('is-skills-cinema');
-    bento.style.setProperty('--cam-origin-y', vpLocalY.toFixed(1) + 'px');
+    // Prep initial dimmed state without any synchronous layout reads at DOMContentLoaded
     bento.classList.add('is-boot-prep', 'is-mobile-3d');
-
     cards.forEach((c) => c.classList.remove('is-powered', 'is-settled', 'is-cinema-focus'));
-    allChips.forEach((ch) => ch.classList.remove('is-mounted', 'is-glint'));
-    setStatus(0, false);
+    setStatus(0, false, false);
+
+    // Pre-assign compositor-only row cascade delays once per card
+    const cardChipCounts = new Int32Array(cards.length);
+    const totalCardsSpan = Math.max(1, cards.length - 1);
+    cards.forEach((card, cardIdx) => {
+      cardChipCounts[cardIdx] = card.querySelectorAll('.skill-chip').length;
+      const rows = card.querySelectorAll('.skill-category__items');
+      const rowStep = Math.round(52 - 24 * (cardIdx / totalCardsSpan));
+      for (let r = 0; r < rows.length; r++) {
+        rows[r].style.setProperty('--row-delay', (45 + r * rowStep) + 'ms');
+      }
+    });
 
     let cancelled = false;
     let finished = false;
+    let started = false;
     let activeFocusIdx = -1;
 
-    // Live camera state (recorded every frame for seamless interrupt landing)
-    let curTrackY = trackStart;
-    let curRx = 0;
-    let curZBase = 0;
-    let curTilt = 0;
+    let navEl = null;
+    let blobsEl = null;
+    let vignetteEl = null;
+    let cardMetrics = null;
+    let activeAnims = [];
+    let masterAnim = null;
 
-    function mountChipImmediate(chip) {
-      if (!chip.classList.contains('is-mounted')) {
-        chip.classList.add('is-mounted');
-        mountedCount++;
+    let vpLocalY = 100;
+    let trackStart = 100;
+    let trackCard0 = 200;
+    let trackEnd = 2000;
+
+    const sampleRamp = buildSpeedRamp();
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const easeInOutQuart = (t) => (t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2);
+
+    const P1_MS = 400;   // Pitch-in + Card 1 ignition
+    const P2_MS = 1520;  // Slow-start accelerating fly-over across Cards 1 -> 6
+    const P3_MS = 200;   // Finale beat on Card 6 (SYS READY)
+    const P4_MS = 680;   // Silky return flight & 0px-jump 2D touchdown
+
+    const T1 = P1_MS;
+    const T2 = T1 + P2_MS;
+    const T3 = T2 + P3_MS;
+    const T4 = T3 + P4_MS; // 2800ms total
+
+    function sampleCamera(ms) {
+      const t = Math.max(0, Math.min(T4, ms));
+      if (t < T1) {
+        const e = easeOutCubic(t / P1_MS);
+        return {
+          trackY: trackStart + (trackCard0 - trackStart) * e,
+          rxDeg: 33 * e,
+          zBase: -150 * e,
+          tiltAmt: e
+        };
       }
+      if (t < T2) {
+        const p = (t - T1) / P2_MS;
+        const ramp = sampleRamp(p);
+        const velBlend = Math.sin(Math.min(1, p / 0.2) * (Math.PI / 2));
+        const dynVel = ramp.vel * velBlend;
+        return {
+          trackY: trackCard0 + (trackEnd - trackCard0) * ramp.pos,
+          rxDeg: 33 + 8 * dynVel,
+          zBase: -150 - 38 * dynVel,
+          tiltAmt: 1
+        };
+      }
+      if (t < T3) {
+        const e = easeOutCubic((t - T2) / P3_MS);
+        return {
+          trackY: trackEnd,
+          rxDeg: 33 - 3 * e,
+          zBase: -150 + 8 * e,
+          tiltAmt: 1
+        };
+      }
+      const e = easeInOutQuart((t - T3) / P4_MS);
+      return {
+        trackY: trackEnd + (trackStart - trackEnd) * e,
+        rxDeg: 30 * (1 - e),
+        zBase: -142 * (1 - e),
+        tiltAmt: 1 - e
+      };
     }
 
-    function powerUpCard(idx, nowMs, immediate) {
-      if (cardTriggered[idx]) return;
-      cardTriggered[idx] = true;
-      cardPowerTime[idx] = nowMs;
+    function evalCardPose(i, cam, tMs, triggerMs) {
+      const meta = cardMetrics[i];
+      const s = meta.center - cam.trackY;
+      const halfH = meta.height * 0.5;
+      const sTop = s - halfH;
+      const sBot = s + halfH;
 
-      const card = cards[idx];
-      const meta = cardMetrics[idx];
-      card.classList.add('is-powered');
+      const rxRad = (cam.rxDeg * Math.PI) / 180;
+      const yTarget = vpLocalY + s * Math.cos(rxRad);
+      const zLinear = cam.zBase + s * Math.sin(rxRad);
 
-      if (immediate) {
-        if (meta.titleEl && meta.titleEl.dataset.origText) {
-          meta.titleEl.textContent = meta.titleEl.dataset.origText;
+      // Smooth asymptotic Z ceiling guarantees every vertex stays strictly < 0.50 * PERSP
+      let cardRxDeg = cam.rxDeg;
+      let zSafe = zLinear;
+      if (s > 160 && cam.tiltAmt > 0.01) {
+        const fgT = Math.min(1, (s - 160) / 420);
+        cardRxDeg = cam.rxDeg * (1 - 0.30 * fgT);
+        const cardSin = Math.sin((cardRxDeg * Math.PI) / 180);
+        const maxSafeZ = (PERSP * 0.44) - halfH * cardSin;
+        const knee = maxSafeZ - 64;
+        if (zSafe > knee) {
+          const excess = zSafe - knee;
+          zSafe = knee + 64 * (excess / (excess + 64));
         }
-        meta.chips.forEach(mountChipImmediate);
-        setStatus(mountedCount, mountedCount >= allChips.length);
-        return;
       }
 
-      decodeTitle(meta.titleEl, 200);
-      const stepMs = chipStepsByCard[idx];
+      const focusBell = Math.exp(-Math.pow(s / 240, 2));
+      const liftZ = 16 * cam.tiltAmt * focusBell;
 
-      meta.chips.forEach((chip, chipIdx) => {
-        const delay = 85 + chipIdx * stepMs;
-        timers.push(setTimeout(() => {
-          if (finished) return;
-          if (!chip.classList.contains('is-mounted')) {
-            chip.classList.add('is-mounted', 'is-glint');
-            mountedCount++;
-            setStatus(mountedCount, mountedCount >= allChips.length);
-          }
-        }, delay));
+      const dyPx = yTarget - meta.center;
+      const zPx = zSafe + liftZ;
 
-        timers.push(setTimeout(() => {
-          chip.classList.remove('is-glint');
-        }, delay + 360));
-      });
+      let poweredAlpha = 0.24;
+      if (tMs >= triggerMs) {
+        const pAlpha = Math.min(1, (tMs - triggerMs) / 240);
+        poweredAlpha = 0.24 + 0.76 * (1 - Math.pow(1 - pAlpha, 2));
+      }
+
+      let depthAlpha = 1;
+      if (cam.tiltAmt > 0.005) {
+        if (sTop > 480 || sBot < -1050) {
+          depthAlpha = 0;
+        } else if (s < -190) {
+          const rec = Math.min(1, (-190 - s) / 720);
+          depthAlpha = 1 - (0.64 * rec * cam.tiltAmt);
+        } else if (s > 240) {
+          const app = Math.min(1, (s - 240) / 300);
+          depthAlpha = 1 - (0.58 * app * cam.tiltAmt);
+        }
+      }
+
+      return {
+        transform: `translate3d(0px, ${dyPx.toFixed(1)}px, ${zPx.toFixed(1)}px) rotateX(${cardRxDeg.toFixed(2)}deg)`,
+        opacity: Math.max(0, Math.min(1, poweredAlpha * depthAlpha)).toFixed(3)
+      };
     }
 
-    function forceMountAll(nowMs) {
-      for (let i = 0; i < cards.length; i++) {
-        powerUpCard(i, nowMs, true);
-      }
-      allChips.forEach(mountChipImmediate);
-      setStatus(allChips.length, true);
+    function evalHeaderPose(cam) {
+      const deltaTrack = Math.max(0, cam.trackY - trackStart);
+      const fade = Math.max(0, 1 - deltaTrack / 145);
+      const shift = Math.min(340, deltaTrack * 0.94);
+      const scale = 1 - 0.05 * (1 - fade);
+      return {
+        transform: `translate3d(0px, ${(-shift).toFixed(1)}px, 0px) scale(${scale.toFixed(4)})`,
+        opacity: fade.toFixed(3)
+      };
     }
 
-    function renderCamera(trackY, rxDeg, zBase, tiltAmt, nowMs) {
-      curTrackY = trackY;
-      curRx = rxDeg;
-      curZBase = zBase;
-      curTilt = tiltAmt;
+    function evalFloatHudPose(cam) {
+      const deltaTrack = Math.max(0, cam.trackY - trackStart);
+      const alpha = Math.max(0, Math.min(1, (deltaTrack - 155) / 100)) * Math.min(1, cam.tiltAmt * 1.4);
+      const slide = (1 - alpha) * -10;
+      return {
+        transform: `translate3d(-50%, ${slide.toFixed(1)}px, 0px)`,
+        opacity: alpha.toFixed(3)
+      };
+    }
 
-      const rxRad = (rxDeg * Math.PI) / 180;
-      const cosRx = Math.cos(rxRad);
-      const sinRx = Math.sin(rxRad);
-
-      // 1. Glide header smoothly upward as camera moves down the runway, returning identically at rest
-      const deltaTrack = Math.max(0, trackY - trackStart);
-      if (headerEl) {
-        if (deltaTrack < 0.5 && tiltAmt < 0.005) {
-          headerEl.style.transform = '';
-          headerEl.style.opacity = '';
-        } else {
-          const headerShift = Math.min(340, deltaTrack * 0.94);
-          const headerFade = Math.max(0, 1 - deltaTrack / 210);
-          const headerScale = 1 - 0.05 * (1 - headerFade);
-          headerEl.style.transform =
-            `translate3d(0, ${(-headerShift).toFixed(2)}px, 0) scale(${headerScale.toFixed(4)})`;
-          headerEl.style.opacity = headerFade.toFixed(3);
-        }
+    function cancelActiveAnims() {
+      for (let i = 0; i < activeAnims.length; i++) {
+        try { activeAnims[i].cancel(); } catch (_) {}
       }
+      activeAnims = [];
+      masterAnim = null;
+    }
 
-      // 2. Optical horizon vignette & floating live HUD capsule
-      vignetteEl.style.opacity = Math.min(1, tiltAmt * 1.15).toFixed(3);
-      if (floatHudEl) {
-        const hudAlpha = Math.max(0, Math.min(1, (deltaTrack - 135) / 115)) * Math.min(1, tiltAmt * 1.4);
-        const hudSlide = (1 - hudAlpha) * -10;
-        floatHudEl.style.opacity = hudAlpha.toFixed(3);
-        floatHudEl.style.transform = `translate3d(-50%, ${hudSlide.toFixed(2)}px, 0)`;
-      }
-
-      // 3. Per-card bounded 3D runway projection (shared camera, zero perspective singularity)
-      let closestIdx = -1;
-      let closestDist = Infinity;
-
-      for (let i = 0; i < cards.length; i++) {
-        const card = cards[i];
-        const meta = cardMetrics[i];
-        const s = meta.center - trackY;
-        const halfH = meta.height * 0.5;
-        const sTop = s - halfH;
-        const sBot = s + halfH;
-
-        const absS = Math.abs(s);
-        if (absS < closestDist) {
-          closestDist = absS;
-          closestIdx = i;
-        }
-
-        // Frustum cull cards strictly off-screen so nothing ever nears the camera plane
-        if (tiltAmt > 0.06 && (sTop > 480 || sBot < -1050)) {
-          card.style.visibility = 'hidden';
-          card.style.opacity = '0';
-          card.style.transform = 'translate3d(0, 0, -500px)';
-          continue;
-        }
-        card.style.visibility = '';
-
-        // True tilted runway coordinates
-        const yTarget = vpLocalY + s * cosRx;
-        const zLinear = zBase + s * sinRx;
-
-        // Smooth foreground drum easing & asymptotic Z ceiling (guarantees every vertex stays < 0.50 * PERSP)
-        let cardRxDeg = rxDeg;
-        let zSafe = zLinear;
-        if (s > 160 && tiltAmt > 0.01) {
-          const fgT = Math.min(1, (s - 160) / 420);
-          cardRxDeg = rxDeg * (1 - 0.30 * fgT);
-          const cardSin = Math.sin((cardRxDeg * Math.PI) / 180);
-          const maxSafeZ = (PERSP * 0.44) - halfH * cardSin;
-          const knee = maxSafeZ - 64;
-          if (zSafe > knee) {
-            const excess = zSafe - knee;
-            zSafe = knee + 64 * (excess / (excess + 64));
-          }
-        }
-
-        // Subtle focal-zone elevation toward the camera lens
-        const focusBell = Math.exp(-Math.pow(s / 240, 2));
-        const liftZ = 16 * tiltAmt * focusBell;
-
-        const dyPx = yTarget - meta.center;
-        const zPx = zSafe + liftZ;
-
-        card.style.transform =
-          `translate3d(0, ${dyPx.toFixed(2)}px, ${zPx.toFixed(2)}px) rotateX(${cardRxDeg.toFixed(2)}deg)`;
-
-        // Atmospheric depth-of-field + power-up illumination curve
-        let poweredAlpha = 0.24;
-        if (cardTriggered[i]) {
-          const dt = Math.max(0, nowMs - cardPowerTime[i]);
-          const pAlpha = Math.min(1, dt / 250);
-          poweredAlpha = 0.24 + 0.76 * (1 - Math.pow(1 - pAlpha, 2));
-        }
-
-        let depthAlpha = 1;
-        if (tiltAmt > 0.005) {
-          if (s < -190) {
-            const rec = Math.min(1, (-190 - s) / 720);
-            depthAlpha = 1 - (0.64 * rec * tiltAmt);
-          } else if (s > 240) {
-            const app = Math.min(1, (s - 240) / 300);
-            depthAlpha = 1 - (0.58 * app * tiltAmt);
-          }
-        }
-
-        card.style.opacity = Math.max(0, Math.min(1, poweredAlpha * depthAlpha)).toFixed(3);
-      }
-
-      // Update focused card rim highlight cleanly
-      const nextFocus = (tiltAmt > 0.25 && closestIdx >= 0 && cardTriggered[closestIdx]) ? closestIdx : -1;
-      if (nextFocus !== activeFocusIdx) {
-        if (activeFocusIdx >= 0) cards[activeFocusIdx].classList.remove('is-cinema-focus');
-        if (nextFocus >= 0) cards[nextFocus].classList.add('is-cinema-focus');
-        activeFocusIdx = nextFocus;
-      }
+    function setFocusCard(nextIdx) {
+      if (nextIdx === activeFocusIdx) return;
+      if (activeFocusIdx >= 0) cards[activeFocusIdx].classList.remove('is-cinema-focus');
+      if (nextIdx >= 0) cards[nextIdx].classList.add('is-cinema-focus');
+      activeFocusIdx = nextIdx;
     }
 
     function teardownCinema() {
       if (finished) return;
       finished = true;
 
+      timers.forEach(clearTimeout);
+      timers = [];
       cleanupListeners();
+      cancelActiveAnims();
 
-      // Remove temporary overlays
       if (vignetteEl && vignetteEl.parentNode) vignetteEl.parentNode.removeChild(vignetteEl);
       if (floatHudEl && floatHudEl.parentNode) floatHudEl.parentNode.removeChild(floatHudEl);
+      vignetteEl = null;
       floatHudEl = null;
       floatHudDotEl = null;
       floatHudTextEl = null;
       floatHudBarEl = null;
 
-      // Clear inline styles & cinema classes so static 2D layout is 100% untouched
-      document.documentElement.classList.remove('is-skills-cinema');
-      document.body.classList.remove('is-skills-cinema');
-      bento.classList.remove('is-mobile-3d');
-      bento.style.removeProperty('--cam-origin-y');
-
+      if (navEl) navEl.classList.remove('nav--skills-cinema');
+      if (blobsEl) blobsEl.classList.remove('bg-blobs--cinema-paused');
       if (headerEl) {
+        headerEl.classList.remove('is-cinema-active');
         headerEl.style.transform = '';
         headerEl.style.opacity = '';
       }
 
+      bento.classList.remove('is-mobile-3d');
+      bento.style.removeProperty('--cam-origin-y');
+
       cards.forEach((c) => {
         c.style.transform = '';
         c.style.opacity = '';
-        c.style.visibility = '';
+        c.querySelectorAll('.skill-category__items').forEach((row) => {
+          row.style.removeProperty('--row-delay');
+        });
       });
 
-      setStatus(allChips.length, true);
+      setStatus(allChips.length, true, false);
       releaseBootClasses();
       activeCleanup = null;
     }
 
-    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-    const easeInOutQuart = (t) => (t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2);
-
     function runSmoothCancel() {
-      const fromTrack = curTrackY;
-      const fromRx = curRx;
-      const fromZ = curZBase;
-      const fromTilt = curTilt;
-      const start = performance.now();
+      timers.forEach(clearTimeout);
+      timers = [];
 
-      forceMountAll(start);
+      const curTime = (masterAnim && typeof masterAnim.currentTime === 'number')
+        ? Math.max(0, Math.min(T4, masterAnim.currentTime))
+        : 0;
 
-      function step(now) {
-        if (finished) return;
-        const p = Math.min(1, (now - start) / 280);
-        const e = easeOutCubic(p);
-        renderCamera(
-          fromTrack + (trackStart - fromTrack) * e,
-          fromRx * (1 - e),
-          fromZ * (1 - e),
-          fromTilt * (1 - e),
-          now
-        );
-        if (p < 1) {
-          rafIds.push(requestAnimationFrame(step));
-        } else {
-          teardownCinema();
-        }
+      // Immediately power all cards so nothing stays dimmed after user interrupts
+      cards.forEach((c) => c.classList.add('is-powered'));
+      setFocusCard(-1);
+      mountedCount = allChips.length;
+      setStatus(allChips.length, true, false);
+
+      if (!started || !cardMetrics || curTime <= 10 || curTime >= T4 - 30) {
+        teardownCinema();
+        return;
       }
-      rafIds.push(requestAnimationFrame(step));
+
+      const camNow = sampleCamera(curTime);
+      cancelActiveAnims();
+
+      const cancelOpts = { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' };
+      const restIdentity = { transform: 'translate3d(0px, 0px, 0px) rotateX(0deg)', opacity: '1' };
+
+      const newAnims = [];
+      for (let i = 0; i < cards.length; i++) {
+        const pose = evalCardPose(i, camNow, T4, 0);
+        newAnims.push(cards[i].animate([pose, restIdentity], cancelOpts));
+      }
+      if (headerEl) {
+        const hPose = evalHeaderPose(camNow);
+        newAnims.push(headerEl.animate([
+          hPose,
+          { transform: 'translate3d(0px, 0px, 0px) scale(1)', opacity: '1' }
+        ], cancelOpts));
+      }
+      if (vignetteEl) {
+        const vOp = Math.min(1, camNow.tiltAmt * 1.15).toFixed(3);
+        newAnims.push(vignetteEl.animate([{ opacity: vOp }, { opacity: '0' }], cancelOpts));
+      }
+      if (floatHudEl) {
+        const hudPose = evalFloatHudPose(camNow);
+        newAnims.push(floatHudEl.animate([
+          hudPose,
+          { transform: 'translate3d(-50%, -10px, 0px)', opacity: '0' }
+        ], cancelOpts));
+      }
+
+      activeAnims = newAnims;
+      masterAnim = newAnims[0] || null;
+      if (masterAnim) {
+        masterAnim.onfinish = teardownCinema;
+      } else {
+        teardownCinema();
+      }
     }
 
     const onUserInteract = () => {
@@ -542,75 +506,211 @@
     window.addEventListener('pointerdown', onUserInteract, { passive: true });
     window.addEventListener('keydown', onKeyInterrupt);
 
-    // Unified 4-phase timeline driven by one continuous rAF clock (zero gaps between phases)
-    const P1_MS = 400;   // Pitch-in + Card 1 ignition
-    const P2_MS = 1520;  // Slow-start accelerating fly-over across Cards 1 -> 6
-    const P3_MS = 200;   // Finale beat on Card 6 (SYS READY)
-    const P4_MS = 680;   // Silky return flight & 0px-jump 2D touchdown
+    function setupAndLaunch() {
+      if (cancelled || finished || started) return;
 
-    const T1 = P1_MS;
-    const T2 = T1 + P2_MS;
-    const T3 = T2 + P3_MS;
-    const T4 = T3 + P4_MS;
+      // PURE READ BATCH (after browser's own natural layout & font swap — 0 forced reflow!)
+      if (window.scrollY > 40) {
+        teardownCinema();
+        return;
+      }
+      navEl = document.querySelector('.nav');
+      blobsEl = document.querySelector('.bg-blobs');
+      const navH = navEl ? navEl.getBoundingClientRect().height : 56;
+      const bentoTop = bento.getBoundingClientRect().top;
+      const winH = window.innerHeight;
 
-    const seqStart = performance.now();
-    renderCamera(trackStart, 0, 0, 0, seqStart);
+      cardMetrics = cards.map((c) => {
+        const top = c.offsetTop;
+        const height = c.offsetHeight;
+        return { top, height, center: top + height * 0.5 };
+      });
 
-    function tick(now) {
-      if (cancelled || finished) return;
-      const elapsed = now - seqStart;
-
-      if (elapsed < T1) {
-        // Phase 1: Pitch smoothly into deep 3D perspective & ignite Card 1
-        const p = elapsed / P1_MS;
-        const e = easeOutCubic(p);
-        const trackY = trackStart + (trackCard0 - trackStart) * e;
-        if (!cardTriggered[0] && p >= 0.22) {
-          powerUpCard(0, now, false);
-        }
-        renderCamera(trackY, 33 * e, -150 * e, e, now);
-      } else if (elapsed < T2) {
-        // Phase 2: Slow-start accelerating 3D sweep + speed-coupled camera pitch/dolly
-        const p = (elapsed - T1) / P2_MS;
-        const ramp = sampleRamp(p);
-        const trackY = trackCard0 + (trackEnd - trackCard0) * ramp.pos;
-        const velBlend = Math.sin(Math.min(1, p / 0.2) * (Math.PI / 2));
-        const dynVel = ramp.vel * velBlend;
-        const rxDeg = 33 + 8 * dynVel;
-        const zBase = -150 - 38 * dynVel;
-
-        if (!cardTriggered[0]) powerUpCard(0, now, false);
-        for (let i = 1; i < cards.length; i++) {
-          if (!cardTriggered[i] && trackY >= cardMetrics[i].center - 220) {
-            powerUpCard(i, now, false);
-          }
-        }
-        renderCamera(trackY, rxDeg, zBase, 1, now);
-      } else if (elapsed < T3) {
-        // Phase 3: Brief crisp finale beat on Card 6 while final chips glint into place
-        for (let i = 0; i < cards.length; i++) {
-          if (!cardTriggered[i]) powerUpCard(i, now, false);
-        }
-        const p = (elapsed - T2) / P3_MS;
-        const e = easeOutCubic(p);
-        renderCamera(trackEnd, 33 - 3 * e, -150 + 8 * e, 1, now);
-      } else if (elapsed < T4) {
-        // Phase 4: Silky return swoosh & seamless 2D landing at Card 1
-        const p = (elapsed - T3) / P4_MS;
-        const e = easeInOutQuart(p);
-        const trackY = trackEnd + (trackStart - trackEnd) * e;
-        renderCamera(trackY, 30 * (1 - e), -142 * (1 - e), 1 - e, now);
-      } else {
-        // Exact resting frame before releasing cinema layer
-        renderCamera(trackStart, 0, 0, 0, now);
+      const lastMetric = cardMetrics[cardMetrics.length - 1];
+      if (!lastMetric || (bentoTop + lastMetric.top + lastMetric.height) - winH < 120) {
         teardownCinema();
         return;
       }
 
-      rafIds.push(requestAnimationFrame(tick));
+      const camScreenY = navH + (winH - navH) * 0.47;
+      vpLocalY = camScreenY - bentoTop;
+      trackStart = vpLocalY;
+      trackCard0 = cardMetrics[0].center;
+      trackEnd = lastMetric.center;
+
+      // Precompute exact card power-up timestamps & focus intervals analytically
+      const triggerMs = new Array(cards.length).fill(T2);
+      triggerMs[0] = Math.round(P1_MS * 0.22); // ~88ms
+      const focusEvents = [];
+      let prevFocus = -1;
+
+      for (let t = 0; t <= T4; t += 10) {
+        const cam = sampleCamera(t);
+        for (let i = 1; i < cards.length; i++) {
+          if (triggerMs[i] === T2 && t >= T1 && cam.trackY >= cardMetrics[i].center - 220) {
+            triggerMs[i] = t;
+          }
+        }
+        let closest = -1;
+        let minD = Infinity;
+        for (let i = 0; i < cards.length; i++) {
+          const d = Math.abs(cardMetrics[i].center - cam.trackY);
+          if (d < minD) { minD = d; closest = i; }
+        }
+        const nextFocus = (cam.tiltAmt > 0.25 && closest >= 0 && t >= triggerMs[closest]) ? closest : -1;
+        if (nextFocus !== prevFocus) {
+          focusEvents.push({ time: t, idx: nextFocus });
+          prevFocus = nextFocus;
+        }
+      }
+
+      // Build deterministic sample timestamps (~50ms apart + exact phase boundaries)
+      const timeSet = new Set([0, T1, T2, T3, T4]);
+      const SAMPLES = 56;
+      for (let k = 0; k <= SAMPLES; k++) {
+        timeSet.add(Math.round((T4 * k) / SAMPLES));
+      }
+      const sampleTimes = Array.from(timeSet).sort((a, b) => a - b);
+
+      // Precompute WAAPI keyframe arrays off-DOM (pure math, <1ms)
+      const cardFrames = cards.map(() => []);
+      const headerFrames = [];
+      const vignetteFrames = [];
+      const floatHudFrames = [];
+
+      for (let k = 0; k < sampleTimes.length; k++) {
+        const t = sampleTimes[k];
+        const offset = t / T4;
+        const cam = sampleCamera(t);
+
+        for (let i = 0; i < cards.length; i++) {
+          const pose = evalCardPose(i, cam, t, triggerMs[i]);
+          pose.offset = offset;
+          cardFrames[i].push(pose);
+        }
+
+        const hPose = evalHeaderPose(cam);
+        hPose.offset = offset;
+        headerFrames.push(hPose);
+
+        vignetteFrames.push({
+          offset,
+          opacity: Math.min(1, cam.tiltAmt * 1.15).toFixed(3)
+        });
+
+        const hudPose = evalFloatHudPose(cam);
+        hudPose.offset = offset;
+        floatHudFrames.push(hudPose);
+      }
+
+      // Continuous GPU scaleX keyframes for the floating HUD progress bar
+      const barFrames = [{ offset: 0, transform: 'scaleX(0)' }];
+      let accumChips = 0;
+      let prevBarOff = 0.01;
+      const totalChips = Math.max(1, allChips.length);
+      for (let i = 0; i < cards.length; i++) {
+        accumChips += cardChipCounts[i];
+        const off = Math.min(0.99, Math.max(prevBarOff, triggerMs[i] / T4));
+        prevBarOff = off;
+        barFrames.push({ offset: off, transform: `scaleX(${Math.min(1, accumChips / totalChips).toFixed(4)})` });
+      }
+      barFrames.push({ offset: 1, transform: 'scaleX(1)' });
+
+      // PURE WRITE BATCH (zero layout reads after writes!)
+      bento.style.setProperty('--cam-origin-y', vpLocalY.toFixed(1) + 'px');
+      if (navEl) navEl.classList.add('nav--skills-cinema');
+      if (blobsEl) blobsEl.classList.add('bg-blobs--cinema-paused');
+      if (headerEl) headerEl.classList.add('is-cinema-active');
+
+      vignetteEl = document.createElement('div');
+      vignetteEl.className = 'skills-cinema-vignette';
+      vignetteEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(vignetteEl);
+
+      floatHudEl = document.createElement('div');
+      floatHudEl.className = 'skills-cinema-hud';
+      floatHudEl.setAttribute('aria-hidden', 'true');
+      floatHudEl.innerHTML =
+        '<span class="skills-boot-dot"></span>' +
+        '<span class="skills-cinema-hud__text">SMT MOUNT · 00/' + allChips.length + ' ICs</span>' +
+        '<span class="skills-cinema-hud__bar"></span>';
+      document.body.appendChild(floatHudEl);
+      floatHudDotEl = floatHudEl.querySelector('.skills-boot-dot');
+      floatHudTextEl = floatHudEl.querySelector('.skills-cinema-hud__text');
+      floatHudBarEl = floatHudEl.querySelector('.skills-cinema-hud__bar');
+
+      // Give GPU 1 clean frame to upload textures, then launch ALL animations on the compositor thread!
+      rafIds.push(requestAnimationFrame(() => {
+        if (cancelled || finished || started) return;
+        started = true;
+
+        const animOpts = { duration: T4, easing: 'linear', fill: 'forwards' };
+        const anims = [];
+
+        for (let i = 0; i < cards.length; i++) {
+          anims.push(cards[i].animate(cardFrames[i], animOpts));
+        }
+        if (headerEl) {
+          anims.push(headerEl.animate(headerFrames, animOpts));
+        }
+        if (vignetteEl) {
+          anims.push(vignetteEl.animate(vignetteFrames, animOpts));
+        }
+        if (floatHudEl) {
+          anims.push(floatHudEl.animate(floatHudFrames, animOpts));
+        }
+        if (floatHudBarEl) {
+          anims.push(floatHudBarEl.animate(barFrames, animOpts));
+        }
+
+        activeAnims = anims;
+        masterAnim = anims[0];
+
+        // Schedule ONLY 6 discrete card ignitions (main thread stays ~99% idle during entire 2.8s!)
+        for (let i = 0; i < cards.length; i++) {
+          timers.push(setTimeout(() => {
+            if (cancelled || finished) return;
+            cards[i].classList.add('is-powered');
+            mountedCount += cardChipCounts[i];
+            const done = mountedCount >= allChips.length;
+            setStatus(mountedCount, done, i > 0);
+          }, triggerMs[i]));
+        }
+
+        // Schedule discrete focus-bezel opacity handoffs (6 total)
+        for (let f = 0; f < focusEvents.length; f++) {
+          const ev = focusEvents[f];
+          timers.push(setTimeout(() => {
+            if (cancelled || finished) return;
+            setFocusCard(ev.idx);
+          }, ev.time));
+        }
+
+        // Sync static HUD text cleanly before header glides back into view in Phase 4
+        timers.push(setTimeout(() => {
+          if (cancelled || finished) return;
+          setStatus(allChips.length, true, false);
+        }, T3 + Math.round(P4_MS * 0.55)));
+
+        masterAnim.onfinish = teardownCinema;
+        // Safety guard in case tab was backgrounded
+        timers.push(setTimeout(teardownCinema, T4 + 450));
+      }));
     }
 
-    rafIds.push(requestAnimationFrame(tick));
+    // Wait for fonts (capped 220ms) + 1 rAF so artistic.js/navigation.js initial mutations settle first
+    const readyPromise = (document.fonts && document.fonts.ready)
+      ? Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => { timers.push(setTimeout(resolve, 220)); })
+        ])
+      : Promise.resolve();
+
+    readyPromise.then(() => {
+      if (cancelled || finished) return;
+      rafIds.push(requestAnimationFrame(setupAndLaunch));
+    });
+
     return true;
   }
 
@@ -626,7 +726,7 @@
         if (t && t.dataset.origText) t.textContent = t.dataset.origText;
       });
       allChips.forEach((ch) => ch.classList.add('is-mounted'));
-      setStatus(allChips.length, true);
+      setStatus(allChips.length, true, false);
       return;
     }
 

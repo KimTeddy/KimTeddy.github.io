@@ -86,8 +86,16 @@
     const FRICTION = 0.74;        // per-second retain  (0.995^60 ≈ 0.74)
     const GROUND_FRICTION = 0.30; // per-second retain  (0.98^60 ≈ 0.30)
     let lastFrameTime = 0;
+    let followerRafId = 0;
     let touchFadeTimer = null;
     let lastTouchTime = 0;
+
+    function startFollowerLoop() {
+      if (!followerRafId) {
+        lastFrameTime = 0;
+        followerRafId = requestAnimationFrame(animateFollower);
+      }
+    }
 
     function showTouchCursor(clientX, clientY, autoFade) {
       lastTouchTime = performance.now();
@@ -106,6 +114,8 @@
       cursor.style.opacity = '1';
       follower.style.opacity = '1';
       cursor.style.transform = `translate3d(${clientX}px, ${clientY}px, 0) translate(-50%, -50%)`;
+      follower.style.transform = `translate3d(${followerX}px, ${followerY}px, 0) translate(-50%, -50%)`;
+      startFollowerLoop();
 
       if (autoFade) {
         scheduleTouchFade();
@@ -131,6 +141,7 @@
     };
 
     function animateFollower(now) {
+      followerRafId = 0;
       if (!now) now = performance.now();
       const dtMs = lastFrameTime ? Math.min(now - lastFrameTime, 50) : 16.667;
       lastFrameTime = now;
@@ -138,7 +149,6 @@
       const dtN = dtMs / 16.667; // normalized (1.0 at 60 fps)
 
       if (firstMove) {
-        requestAnimationFrame(animateFollower);
         return;
       }
 
@@ -206,7 +216,14 @@
       if (isFalling) {
         cursor.style.transform = `translate3d(${finalX}px, ${finalY}px, 0) translate(-50%, -50%)`;
       }
-      requestAnimationFrame(animateFollower);
+
+      // Pause loop when cursor has settled and is not falling (zero idle rAF wakeups on mobile)
+      const isSettled = !isFalling &&
+        Math.abs(mouseX - followerX) < 0.25 &&
+        Math.abs(mouseY - followerY) < 0.25;
+      if (!isSettled) {
+        followerRafId = requestAnimationFrame(animateFollower);
+      }
     }
 
     function updateScrollbarProximity(clientX) {
@@ -269,6 +286,7 @@
       follower.style.opacity = '1';
       cursor.style.opacity = '1';
       cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+      startFollowerLoop();
     });
 
     document.addEventListener('mouseleave', (e) => {
@@ -281,6 +299,7 @@
       // Inherit velocity from mouse movement (Inertia)
       velX = mouseVelX;
       velY = mouseVelY;
+      startFollowerLoop();
     });
 
     document.addEventListener('mouseenter', (e) => {
@@ -288,13 +307,12 @@
       mouseX = e.clientX;
       mouseY = e.clientY;
       updateScrollbarProximity(e.clientX);
+      startFollowerLoop();
     });
 
     window.addEventListener('blur', () => {
       document.documentElement.classList.remove('scrollbar-active');
     });
-
-    animateFollower();
 
     // Hover states (Event Delegation for improved reliability across all pages)
     const interactiveSelector = 'a, button, [role="button"], .nav__link, .stat-item, .project-card--linked, .project-cta__btn, .video-trigger__icon, .gallery-badge';

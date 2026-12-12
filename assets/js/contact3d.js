@@ -84,25 +84,53 @@
     }
   }
 
+  function createLetterTexture(letter) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.font = '900 92px Inter, Arial, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(letter, 64, 66);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
   function createParticles() {
-    const geometry = new THREE.BufferGeometry();
-    const vertices = [];
-    const count = 1000;
-    for (let i = 0; i < count; i++) {
-      vertices.push(
-        THREE.MathUtils.randFloatSpread(2000),
-        THREE.MathUtils.randFloatSpread(2000),
-        THREE.MathUtils.randFloatSpread(2000)
-      );
-    }
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    const material = new THREE.PointsMaterial({
-      color: isLightMode ? 0x888888 : 0x00e5a0,
-      size: 2,
-      transparent: true,
-      opacity: 0.6
+    const letters = ['T', 'E', 'D', 'Y', 't', 'e', 'd', 'y'];
+    const isMobile = window.innerWidth < 768;
+    const perLetter = isMobile ? 50 : 80;
+    particles = new THREE.Group();
+
+    letters.forEach((letter) => {
+      const geometry = new THREE.BufferGeometry();
+      const vertices = [];
+      for (let i = 0; i < perLetter; i++) {
+        vertices.push(
+          THREE.MathUtils.randFloatSpread(2000),
+          THREE.MathUtils.randFloatSpread(2000),
+          THREE.MathUtils.randFloatSpread(2000)
+        );
+      }
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      const material = new THREE.PointsMaterial({
+        color: isLightMode ? 0x3b4d5e : 0x00e5a0,
+        size: 14,
+        transparent: true,
+        opacity: isLightMode ? 0.42 : 0.55,
+        blending: isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
+        depthWrite: false,
+        alphaTest: 0.01,
+        map: createLetterTexture(letter)
+      });
+      particles.add(new THREE.Points(geometry, material));
     });
-    particles = new THREE.Points(geometry, material);
+
     sceneWebGL.add(particles);
   }
 
@@ -140,8 +168,14 @@
     if (sceneWebGL && sceneWebGL.fog) {
       sceneWebGL.fog.color.setHex(isLightMode ? 0xf0f4f8 : 0x050505);
     }
-    if (particles && particles.material) {
-      particles.material.color.setHex(isLightMode ? 0x5c6b7a : 0x00e5a0);
+    if (particles && particles.children) {
+      particles.children.forEach((points) => {
+        if (!points.material) return;
+        points.material.color.setHex(isLightMode ? 0x3b4d5e : 0x00e5a0);
+        points.material.opacity = isLightMode ? 0.42 : 0.55;
+        points.material.blending = isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending;
+        points.material.needsUpdate = true;
+      });
     }
     if (majesticStructures.length > 0 && majesticStructures[0].material) {
       majesticStructures[0].material.color.setHex(isLightMode ? 0x1e293b : 0x00e5a0);

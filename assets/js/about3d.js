@@ -432,6 +432,7 @@
     haPhoneEl.classList.toggle('open', open);
     haPhoneEl.setAttribute('aria-hidden', String(!open));
     haBtnEl.setAttribute('aria-expanded', String(open));
+    if (open && typeof setTouchOrbit === 'function') setTouchOrbit(false);
     if (open && st.chapter !== 0) goChapter(0);
     playSynth(open ? 560 : 380, 0.055, 'sine');
   }
@@ -1137,9 +1138,144 @@
   let pinchMidY = 0;
   let panMode = false;
 
+  // --- Mobile / Touch Scroll-First Protection ---
+  // 터치 기기에서는 기본적으로 세로 스크롤(touch-action: pan-y)과 1탭 기기 선택만 허용하고,
+  // 하단 '3D 회전' 버튼을 켰을 때만 1손가락 360° 회전·2손가락 이동·핀치 줌을 활성화합니다.
+  const isTouchPrimary =
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    (isMobileView() && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+  let touchOrbitEnabled = !isTouchPrimary;
+  let touchTap = null;
+  const touchBarEl = $('iotTouchBar');
+  const touchHintEl = $('iotTouchHint');
+  const touchOrbitBtn = $('iotBtnTouchOrbit');
+
+  function setTouchOrbit(enabled) {
+    if (!isTouchPrimary) return;
+    touchOrbitEnabled = Boolean(enabled);
+    canvas.classList.toggle('touch-scroll-mode', !touchOrbitEnabled);
+    stickyEl.classList.toggle('is-touch-orbit', touchOrbitEnabled);
+    if (touchBarEl) touchBarEl.classList.toggle('is-active', touchOrbitEnabled);
+    if (touchOrbitBtn) {
+      touchOrbitBtn.classList.toggle('is-active', touchOrbitEnabled);
+      touchOrbitBtn.setAttribute('aria-pressed', String(touchOrbitEnabled));
+      touchOrbitBtn.setAttribute('aria-label', touchOrbitEnabled ? '3D 공간 회전 조작 끄고 스크롤 모드로 전환' : '3D 공간 회전 조작 켜기');
+      const labelEl = touchOrbitBtn.querySelector('.iot-touch-toggle__label');
+      if (labelEl) labelEl.textContent = touchOrbitEnabled ? '조작 중 · 끄기' : '3D 회전';
+    }
+    if (touchHintEl) {
+      touchHintEl.textContent = touchOrbitEnabled
+        ? '1손가락 회전 · 2손가락 이동/확대'
+        : '스크롤 우선 · 기기 탭 가능';
+    }
+    if (!touchOrbitEnabled) {
+      activePointers.clear();
+      touchTap = null;
+      st.drag = false;
+      panMode = false;
+      canvas.classList.remove('dragging');
+    }
+  }
+
+  if (isTouchPrimary) {
+    section.classList.add('iot-studio--touch');
+    setTouchOrbit(false);
+    if (touchOrbitBtn) {
+      touchOrbitBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTouchOrbit(!touchOrbitEnabled);
+      });
+    }
+    // Auto-exit 3D orbit when tapping outside #home-iot
+    document.addEventListener('pointerdown', (e) => {
+      if (!touchOrbitEnabled) return;
+      if (!section.contains(e.target)) {
+        setTouchOrbit(false);
+      }
+    }, { passive: true });
+  }
+
+  function handleCanvasTap(e) {
+    if (tvTour.active) {
+      exitTvTour();
+      return;
+    }
+    updateRaycast();
+    const isTouchTap = (e.pointerType === 'touch' || e.pointerType === 'pen' || isMobileView());
+    if (st.chapter === 0) {
+      const hub = homeNodes.find((n) => n.id === 'server') || homeNodes[0];
+      if (st.hovHome) {
+        const n = st.hovHome;
+        const alreadySelected = (st.selectedHome === n);
+        st.selectedHome = n;
+        n.vel += 6.2;
+        n.glow = 1.0;
+        if (!n.link) {
+          n.active = !n.active;
+          if (n.isCeiling) syncHaUI();
+        }
+        homeRings.push({ x: n.wx, y: n.wy - STAGE_Y[0], z: n.wz, r: 0.3, life: 1 });
+        if (n.id === 'server') {
+          homeNodes.forEach((other, i) => {
+            if (other !== n && i % 2 === 0) fireHomePacket(n, other);
+          });
+          playSynth(680, 0.08, 'triangle');
+        } else {
+          const parent = homeNodes.find((p) => p.id === n.parent) || hub;
+          fireHomePacket(n, parent);
+          if (parent !== hub) fireHomePacket(parent, hub);
+          playNote(n.idx);
+        }
+        updateMobileCard();
+        // Desktop mouse: 1-click opens blog directly. Mobile/touch: 1st tap previews card, 2nd tap opens blog.
+        if (n.link && (!isTouchTap || alreadySelected)) {
+          window.open(n.link, '_blank', 'noopener,noreferrer');
+        }
+      } else if (hub) {
+        st.selectedHome = null;
+        updateMobileCard();
+        hub.vel += 4.5; hub.glow = 1.0;
+        homeRings.push({ x: hub.wx, y: hub.wy - STAGE_Y[0], z: hub.wz, r: 0.35, life: 1 });
+        for (let k = 0; k < 4; k++) {
+          const rnd = homeNodes[(Math.random() * homeNodes.length) | 0];
+          if (rnd && rnd !== hub) fireHomePacket(hub, rnd);
+        }
+        playSynth(540, 0.07, 'sine');
+      }
+    } else if (st.chapter === 1) {
+      st.selectedArmi = st.hovArmi || null;
+      updateMobileCard();
+      const targetNode = st.hovArmi || armiNodes[0];
+      targetNode.vel += 5.8;
+      targetNode.alert = 1.0;
+      armiRings.push({ x: targetNode.wx, y: targetNode.wy - STAGE_Y[1], z: targetNode.wz, r: 0.35, life: 1 });
+      if (targetNode.id === 0) {
+        for (let i = 9; i <= 12; i++) fireArmiAlert(0, i, 1);
+        playSynth(680, 0.08, 'triangle');
+      } else if (targetNode.ring === 2) {
+        const relayIdx = 9 + ((targetNode.id - 1) >> 1);
+        fireArmiAlert(targetNode.id, relayIdx, 1);
+        playNote(targetNode.id);
+      } else {
+        fireArmiAlert(targetNode.id, 0, 0);
+        playNote(targetNode.id);
+      }
+    }
+    if (e.pointerType === 'touch') {
+      st.mx = 99; st.my = 99;
+    }
+  }
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && !touchOrbitEnabled) {
+      // Scroll-first mode: do NOT capture pointer so native vertical scroll runs freely,
+      // while still detecting clean 1-finger taps on IoT devices.
+      touchTap = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      updatePointerNDC(e);
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (tvTour.active) {
@@ -1168,6 +1304,14 @@
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' && !touchOrbitEnabled) {
+      if (touchTap && touchTap.id === e.pointerId) {
+        if (Math.hypot(e.clientX - touchTap.x, e.clientY - touchTap.y) > 8) {
+          touchTap.moved = true;
+        }
+      }
+      return;
+    }
     if (activePointers.has(e.pointerId)) {
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
@@ -1211,6 +1355,17 @@
   });
 
   function handlePointerRelease(e) {
+    if (e.pointerType === 'touch' && !touchOrbitEnabled) {
+      if (touchTap && touchTap.id === e.pointerId) {
+        const wasTap = (e.type === 'pointerup' && !touchTap.moved);
+        touchTap = null;
+        if (wasTap) {
+          updatePointerNDC(e);
+          handleCanvasTap(e);
+        }
+      }
+      return;
+    }
     activePointers.delete(e.pointerId);
     if (activePointers.size === 1) {
       // Remaining 1 finger after lifting 1 of 2 fingers: continue smoothly without triggering click
@@ -1224,74 +1379,7 @@
     panMode = false;
     canvas.classList.remove('dragging');
     if (!st.moved && e.type === 'pointerup') {
-      if (tvTour.active) {
-        exitTvTour();
-        return;
-      }
-      updateRaycast();
-      const isTouchTap = (e.pointerType === 'touch' || e.pointerType === 'pen' || isMobileView());
-      if (st.chapter === 0) {
-        const hub = homeNodes.find((n) => n.id === 'server') || homeNodes[0];
-        if (st.hovHome) {
-          const n = st.hovHome;
-          const alreadySelected = (st.selectedHome === n);
-          st.selectedHome = n;
-          n.vel += 6.2;
-          n.glow = 1.0;
-          if (!n.link) {
-            n.active = !n.active;
-            if (n.isCeiling) syncHaUI();
-          }
-          homeRings.push({ x: n.wx, y: n.wy - STAGE_Y[0], z: n.wz, r: 0.3, life: 1 });
-          if (n.id === 'server') {
-            homeNodes.forEach((other, i) => {
-              if (other !== n && i % 2 === 0) fireHomePacket(n, other);
-            });
-            playSynth(680, 0.08, 'triangle');
-          } else {
-            const parent = homeNodes.find((p) => p.id === n.parent) || hub;
-            fireHomePacket(n, parent);
-            if (parent !== hub) fireHomePacket(parent, hub);
-            playNote(n.idx);
-          }
-          updateMobileCard();
-          // Desktop mouse: 1-click opens blog directly. Mobile/touch: 1st tap previews card, 2nd tap opens blog.
-          if (n.link && (!isTouchTap || alreadySelected)) {
-            window.open(n.link, '_blank', 'noopener,noreferrer');
-          }
-        } else if (hub) {
-          st.selectedHome = null;
-          updateMobileCard();
-          hub.vel += 4.5; hub.glow = 1.0;
-          homeRings.push({ x: hub.wx, y: hub.wy - STAGE_Y[0], z: hub.wz, r: 0.35, life: 1 });
-          for (let k = 0; k < 4; k++) {
-            const rnd = homeNodes[(Math.random() * homeNodes.length) | 0];
-            if (rnd && rnd !== hub) fireHomePacket(hub, rnd);
-          }
-          playSynth(540, 0.07, 'sine');
-        }
-      } else if (st.chapter === 1) {
-        st.selectedArmi = st.hovArmi || null;
-        updateMobileCard();
-        const targetNode = st.hovArmi || armiNodes[0];
-        targetNode.vel += 5.8;
-        targetNode.alert = 1.0;
-        armiRings.push({ x: targetNode.wx, y: targetNode.wy - STAGE_Y[1], z: targetNode.wz, r: 0.35, life: 1 });
-        if (targetNode.id === 0) {
-          for (let i = 9; i <= 12; i++) fireArmiAlert(0, i, 1);
-          playSynth(680, 0.08, 'triangle');
-        } else if (targetNode.ring === 2) {
-          const relayIdx = 9 + ((targetNode.id - 1) >> 1);
-          fireArmiAlert(targetNode.id, relayIdx, 1);
-          playNote(targetNode.id);
-        } else {
-          fireArmiAlert(targetNode.id, 0, 0);
-          playNote(targetNode.id);
-        }
-      }
-      if (e.pointerType === 'touch') {
-        st.mx = 99; st.my = 99;
-      }
+      handleCanvasTap(e);
     }
   }
 
@@ -1537,6 +1625,8 @@
       if (st.inView && !rafId) {
         lastT = 0;
         rafId = requestAnimationFrame(tick);
+      } else if (!st.inView && touchOrbitEnabled) {
+        setTouchOrbit(false);
       }
     }, { rootMargin: '120px 0px' });
     io.observe(section);

@@ -328,6 +328,21 @@
             </div>
           </div>
 
+          <div class="iot-touch-bar" id="iotTouchBar">
+            <span class="iot-touch-bar__hint" id="iotTouchHint">스크롤 우선 · 기기 탭 가능</span>
+            <button type="button" class="iot-touch-toggle" id="iotBtnTouchOrbit" aria-pressed="false" aria-label="3D 공간 회전 조작 켜기">
+              <span class="iot-touch-toggle__icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
+                  <polyline points="16.5 3.5 16.5 7 13 7"/>
+                  <circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/>
+                </svg>
+              </span>
+              <span class="iot-touch-toggle__dot" aria-hidden="true"></span>
+              <span class="iot-touch-toggle__label">3D 회전</span>
+            </button>
+          </div>
+
           <div class="iot-dock" role="toolbar" aria-label="3D 인터랙션 액션">
             <button type="button" class="primary" id="iotBtnAction">TEARDOWN<span class="kb"> [SPACE]</span></button>
             <button type="button" id="iotBtnNext">NEXT STAGE ↓</button>

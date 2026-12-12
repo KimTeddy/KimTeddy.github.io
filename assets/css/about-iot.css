@@ -60,6 +60,19 @@ body.light-mode .iot-studio {
   cursor: pointer;
 }
 
+.iot-studio__canvas.touch-scroll-mode {
+  touch-action: pan-y;
+}
+
+.iot-studio__sticky.is-touch-orbit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--accent-primary-rgb), 0.5), inset 0 0 24px rgba(var(--accent-primary-rgb), 0.08);
+}
+
 .iot-studio__canvas.dragging {
   cursor: grabbing;
 }
@@ -494,6 +507,7 @@ body.light-mode .iot-tip__desc {
 .iot-studio.tv-tour-active .iot-inspector,
 .iot-studio.tv-tour-active .iot-mobile-card,
 .iot-studio.tv-tour-active .iot-dock,
+.iot-studio.tv-tour-active .iot-touch-bar,
 .iot-studio.tv-tour-active .iot-guide {
   pointer-events: none;
 }
@@ -1419,6 +1433,109 @@ body.light-mode .iot-story__guide li span {
     padding: 9px 4px;
     font-size: 10px;
   }
+}
+
+/* Mobile / Touch Scroll-First 3D Orbit Toggle Bar */
+.iot-touch-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.iot-studio--touch .iot-touch-bar {
+  display: flex;
+}
+
+.iot-touch-bar__hint {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  background: var(--studio-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--studio-glass-border);
+  color: var(--studio-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.iot-touch-bar.is-active .iot-touch-bar__hint {
+  color: var(--studio-accent);
+  border-color: rgba(var(--accent-primary-rgb), 0.45);
+  background: var(--studio-glass-hover);
+}
+
+.iot-touch-toggle {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: var(--radius-full);
+  background: var(--studio-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--studio-glass-border);
+  color: var(--studio-ink);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: var(--studio-shadow);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.iot-touch-toggle:active {
+  transform: scale(0.96);
+}
+
+.iot-touch-toggle__icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--studio-accent);
+  flex-shrink: 0;
+}
+
+.iot-touch-toggle__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.iot-touch-toggle__dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--studio-accent);
+  box-shadow: 0 0 8px rgba(var(--accent-primary-rgb), 0.85);
+  flex-shrink: 0;
+}
+
+.iot-touch-toggle.is-active {
+  background: rgba(var(--accent-primary-rgb), 0.18);
+  border-color: var(--studio-accent);
+  color: var(--studio-ink);
+  box-shadow: 0 0 18px rgba(var(--accent-primary-rgb), 0.28), var(--studio-shadow);
+}
+
+.iot-touch-toggle.is-active .iot-touch-toggle__icon {
+  display: none;
+}
+
+.iot-touch-toggle.is-active .iot-touch-toggle__dot {
+  display: inline-block;
+  animation: pcb-touch-dot 1.8s ease-in-out infinite;
 }
 
 /* ==========================================================================

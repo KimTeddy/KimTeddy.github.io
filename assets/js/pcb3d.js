@@ -172,24 +172,28 @@
       toggleBtn.setAttribute('aria-pressed', 'false');
       toggleBtn.setAttribute('aria-label', '3D PCB 회전 조작 켜기');
       toggleBtn.innerHTML =
-        '<span class="pcb-touch-toggle__icon" aria-hidden="true">' +
-          '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>' +
-            '<polyline points="16.5 3.5 16.5 7 13 7"/>' +
-            '<circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/>' +
+        '<svg class="pcb-touch-toggle__ring" viewBox="0 0 100 100" aria-hidden="true">' +
+          '<defs><path id="pcbOrbitTextPath" d="M 50,50 m -35,0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0"/></defs>' +
+          '<text class="pcb-touch-toggle__ring-text" textLength="208" lengthAdjust="spacing">' +
+            '<textPath href="#pcbOrbitTextPath" startOffset="0%">3D 회전 · 3D 회전 · </textPath>' +
+          '</text>' +
+        '</svg>' +
+        '<span class="pcb-touch-toggle__core" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M21 12a9 9 0 1 1-2.64-6.36"/>' +
+            '<polyline points="21 3 21 8.5 15.5 8.5"/>' +
+            '<circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>' +
           '</svg>' +
-        '</span>' +
-        '<span class="pcb-touch-toggle__dot" aria-hidden="true"></span>' +
-        '<span class="pcb-touch-toggle__label">3D 회전</span>';
+        '</span>';
 
       const nudgeEl = document.createElement('span');
       nudgeEl.className = 'pcb-touch-nudge';
       nudgeEl.setAttribute('aria-hidden', 'true');
       nudgeEl.textContent = '눌러서 3D 회전 켜기';
 
-      if (showcaseEl) {
-        showcaseEl.appendChild(toggleBtn);
-        showcaseEl.appendChild(nudgeEl);
+      if (container) {
+        container.appendChild(toggleBtn);
+        container.appendChild(nudgeEl);
       }
 
       let nudgeTimer = null;
@@ -215,9 +219,9 @@
         toggleBtn.classList.toggle('is-active', touchInteractEnabled);
         toggleBtn.setAttribute('aria-pressed', String(touchInteractEnabled));
         toggleBtn.setAttribute('aria-label', touchInteractEnabled ? '3D PCB 회전 조작 끄고 스크롤 모드로 전환' : '3D PCB 회전 조작 켜기');
-        const labelEl = toggleBtn.querySelector('.pcb-touch-toggle__label');
-        if (labelEl) {
-          labelEl.textContent = touchInteractEnabled ? '조작 중 · 끄기' : '3D 회전';
+        const ringPathEl = toggleBtn.querySelector('textPath');
+        if (ringPathEl) {
+          ringPathEl.textContent = touchInteractEnabled ? '회전 중 · 끄기 · 회전 중 · ' : '3D 회전 · 3D 회전 · ';
         }
         if (touchInteractEnabled) {
           nudgeEl.classList.remove('visible');
@@ -234,42 +238,105 @@
         setTouchInteract(!touchInteractEnabled);
       });
 
-      // Capture-phase touch gate: block OrbitControls on touch while scroll-locked,
-      // while still letting mouse drag work on hybrid touch laptops.
+      // Capture-phase touch gate:
+      // - 1-finger touch while 3D rotate is OFF: blocked from OrbitControls so native vertical scroll runs freely.
+      // - 2-finger touch (pinch zoom + pan): ALWAYS enabled even when 3D rotate button is OFF!
+      // - Mouse drag: always passes through to OrbitControls untouched.
+      const activeTouches = new Map();
+      let twoFingerPrevDist = 0;
+      let twoFingerPrevMidX = 0;
+      let twoFingerPrevMidY = 0;
       let tapStart = null;
+      const _panRight = new THREE.Vector3();
+      const _panUp = new THREE.Vector3();
+      const _panOffset = new THREE.Vector3();
+      const _zoomOffset = new THREE.Vector3();
+
+      // Prevent iOS Safari browser pinch-zoom when 2 fingers touch the 3D canvas
+      const preventTwoFingerNative = (e) => {
+        if (e.touches && e.touches.length >= 2) {
+          e.preventDefault();
+        }
+      };
+      renderer.domElement.addEventListener('touchstart', preventTwoFingerNative, { passive: false });
+      renderer.domElement.addEventListener('touchmove', preventTwoFingerNative, { passive: false });
+
       renderer.domElement.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'touch' && !touchInteractEnabled) {
-          e.stopImmediatePropagation();
+        if (e.pointerType !== 'touch' || touchInteractEnabled) return;
+        e.stopImmediatePropagation();
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 1) {
           tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+        } else if (activeTouches.size === 2) {
+          tapStart = null;
+          if (introCamRunning) introCamRunning = false;
+          const pts = Array.from(activeTouches.values());
+          twoFingerPrevDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          twoFingerPrevMidX = (pts[0].x + pts[1].x) * 0.5;
+          twoFingerPrevMidY = (pts[0].y + pts[1].y) * 0.5;
         }
       }, { capture: true });
 
       renderer.domElement.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch' && !touchInteractEnabled) {
-          e.stopImmediatePropagation();
-          if (tapStart && tapStart.id === e.pointerId) {
-            if (Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 8) {
-              tapStart.moved = true;
-            }
+        if (e.pointerType !== 'touch' || touchInteractEnabled) return;
+        e.stopImmediatePropagation();
+        if (!activeTouches.has(e.pointerId)) return;
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activeTouches.size === 2) {
+          const pts = Array.from(activeTouches.values());
+          const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          const curMidX = (pts[0].x + pts[1].x) * 0.5;
+          const curMidY = (pts[0].y + pts[1].y) * 0.5;
+
+          // Pinch-to-zoom (same distance clamping as OrbitControls)
+          _zoomOffset.copy(camera.position).sub(controls.target);
+          const distScale = twoFingerPrevDist / curDist;
+          const nextDist = THREE.MathUtils.clamp(_zoomOffset.length() * distScale, controls.minDistance, controls.maxDistance);
+          _zoomOffset.setLength(nextDist);
+          camera.position.copy(controls.target).add(_zoomOffset);
+
+          // 2-finger screen-space pan
+          const dx = curMidX - twoFingerPrevMidX;
+          const dy = curMidY - twoFingerPrevMidY;
+          const viewH = Math.max(1, container.clientHeight);
+          const targetHalfH = nextDist * Math.tan((camera.fov * 0.5) * Math.PI / 180);
+          const panX = (2 * dx * targetHalfH) / viewH;
+          const panY = (2 * dy * targetHalfH) / viewH;
+          _panRight.setFromMatrixColumn(camera.matrix, 0).multiplyScalar(-panX);
+          _panUp.setFromMatrixColumn(camera.matrix, 1).multiplyScalar(panY);
+          _panOffset.copy(_panRight).add(_panUp);
+          camera.position.add(_panOffset);
+          controls.target.add(_panOffset);
+
+          twoFingerPrevDist = curDist;
+          twoFingerPrevMidX = curMidX;
+          twoFingerPrevMidY = curMidY;
+          return;
+        }
+
+        if (tapStart && tapStart.id === e.pointerId) {
+          if (Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 8) {
+            tapStart.moved = true;
           }
         }
       }, { capture: true });
 
       renderer.domElement.addEventListener('pointerup', (e) => {
-        if (e.pointerType === 'touch' && !touchInteractEnabled) {
-          e.stopImmediatePropagation();
-          if (tapStart && tapStart.id === e.pointerId && !tapStart.moved && (performance.now() - tapStart.t) < 350) {
-            triggerNudge();
-          }
-          tapStart = null;
+        if (e.pointerType !== 'touch' || touchInteractEnabled) return;
+        e.stopImmediatePropagation();
+        activeTouches.delete(e.pointerId);
+        if (activeTouches.size === 0 && tapStart && tapStart.id === e.pointerId && !tapStart.moved && (performance.now() - tapStart.t) < 350) {
+          triggerNudge();
         }
+        tapStart = null;
       }, { capture: true });
 
       renderer.domElement.addEventListener('pointercancel', (e) => {
-        if (e.pointerType === 'touch' && !touchInteractEnabled) {
-          e.stopImmediatePropagation();
-          tapStart = null;
-        }
+        if (e.pointerType !== 'touch' || touchInteractEnabled) return;
+        e.stopImmediatePropagation();
+        activeTouches.delete(e.pointerId);
+        tapStart = null;
       }, { capture: true });
 
       // Auto-exit 3D mode when tapping outside the PCB showcase

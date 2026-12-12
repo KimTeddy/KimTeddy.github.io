@@ -831,8 +831,20 @@ body.light-mode .pcb-showcase__desc {
 
 @media(max-width:768px) {
   .pcb-showcase__3d-wrap {
-    height: 45vh;
-    min-height: 300px;
+    height: 40vh;
+    min-height: 290px;
+  }
+
+  .pcb-showcase__overlay {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    padding: var(--space-4) var(--space-4) var(--space-6);
+    background: linear-gradient(180deg, rgba(8, 8, 16, 0.94) 0%, var(--bg-primary) 100%);
+  }
+
+  body.light-mode .pcb-showcase__overlay {
+    background: linear-gradient(180deg, rgba(22, 22, 38, 0.96) 0%, #141422 100%);
   }
 
   .pcb-showcase__title {

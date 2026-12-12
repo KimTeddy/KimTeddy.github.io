@@ -233,29 +233,80 @@
       document.documentElement.classList.toggle('scrollbar-active', nearRightEdge);
     }
 
+    let touchTapState = null;
+
+    function hideTouchCursorImmediate() {
+      if (touchFadeTimer) { clearTimeout(touchFadeTimer); touchFadeTimer = null; }
+      cursor.classList.remove('is-touch-fading');
+      follower.classList.remove('is-touch-fading');
+      cursor.style.opacity = '0';
+      follower.style.opacity = '0';
+    }
+
     window.addEventListener('touchstart', (e) => {
+      lastTouchTime = performance.now();
       const t = e.touches && e.touches[0];
-      if (!t) return;
-      // Snap follower near touch point for crisp touch feedback
-      followerX = t.clientX;
-      followerY = t.clientY;
-      showTouchCursor(t.clientX, t.clientY, false);
+      if (!t || e.touches.length > 1) {
+        touchTapState = null;
+        hideTouchCursorImmediate();
+        return;
+      }
+      // Wait for touchend to distinguish a clean tap from a scroll/swipe gesture
+      touchTapState = {
+        x: t.clientX,
+        y: t.clientY,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        moved: false
+      };
     }, { passive: true });
 
     window.addEventListener('touchmove', (e) => {
+      lastTouchTime = performance.now();
       const t = e.touches && e.touches[0];
-      if (!t) return;
-      showTouchCursor(t.clientX, t.clientY, false);
+      if (!t || !touchTapState) return;
+      if (Math.hypot(t.clientX - touchTapState.x, t.clientY - touchTapState.y) > 8) {
+        touchTapState.moved = true;
+        hideTouchCursorImmediate();
+      }
     }, { passive: true });
 
-    window.addEventListener('touchend', () => {
+    window.addEventListener('scroll', () => {
+      // Suppress touch cursor whenever the page scrolls on mobile
+      if (touchTapState) {
+        touchTapState.moved = true;
+      }
+      if (performance.now() - lastTouchTime < 1200) {
+        hideTouchCursorImmediate();
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
       lastTouchTime = performance.now();
-      scheduleTouchFade();
+      const state = touchTapState;
+      touchTapState = null;
+      if (!state || state.moved) {
+        hideTouchCursorImmediate();
+        return;
+      }
+      const scrolled = Math.abs(window.scrollY - state.scrollY) > 4 || Math.abs(window.scrollX - state.scrollX) > 4;
+      if (scrolled) {
+        hideTouchCursorImmediate();
+        return;
+      }
+      const t = (e.changedTouches && e.changedTouches[0]) || null;
+      const x = t ? t.clientX : state.x;
+      const y = t ? t.clientY : state.y;
+      // Clean tap only: snap follower to tap point and fade out smoothly
+      followerX = x;
+      followerY = y;
+      showTouchCursor(x, y, true);
     }, { passive: true });
 
     window.addEventListener('touchcancel', () => {
       lastTouchTime = performance.now();
-      scheduleTouchFade();
+      touchTapState = null;
+      hideTouchCursorImmediate();
     }, { passive: true });
 
     window.addEventListener('mousemove', (e) => {
@@ -325,8 +376,9 @@
         follower.classList.add('is-hovering');
         cursor.classList.add('is-hovering');
         
-        // Special label & hover-overload sequence for theme toggle
+        // Special label & hover-overload sequence for theme toggle (PC mouse only)
         if (el.classList.contains('theme-toggle')) {
+          if (performance.now() - lastTouchTime < 700) return;
           const enteredFromOutside = !e.relatedTarget || !e.relatedTarget.closest('.theme-toggle');
           if (!document.body.classList.contains('light-mode') && !isThemeWarningActive) {
             cursorLabel.textContent = '🕶️ 눈뽕 주의!';
@@ -464,15 +516,22 @@
         .onfinish = () => crtFlash.remove();
 
       // 2. Interactive Flashlight Blackout Overlay + Breaker HUD
+      const isTouchPointer = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        (performance.now() - lastTouchTime < 2500);
+      const flashlightPrompt = isTouchPointer ? '손가락으로 손전등을 비춰보세요' : '마우스로 손전등을 비춰보세요';
+      const initRect = originEl ? originEl.getBoundingClientRect() : null;
+      const initFx = isTouchPointer && initRect ? (initRect.left + initRect.width / 2) : (mouseX || window.innerWidth / 2);
+      const initFy = isTouchPointer && initRect ? (initRect.top + initRect.height / 2) : (mouseY || window.innerHeight / 2);
+
       const overlay = document.createElement('div');
       overlay.className = 'breaker-blackout';
-      overlay.style.setProperty('--fx', `${mouseX || window.innerWidth / 2}px`);
-      overlay.style.setProperty('--fy', `${mouseY || window.innerHeight / 2}px`);
+      overlay.style.setProperty('--fx', `${initFx}px`);
+      overlay.style.setProperty('--fy', `${initFy}px`);
       overlay.innerHTML = `
         <div class="breaker-hud">
           <div class="breaker-hud__status"><span class="breaker-hud__led"></span>ERR_OVERVOLTAGE :: BREAKER TRIPPED</div>
           <div class="breaker-hud__title">차단기가 내려갔습니다</div>
-          <div class="breaker-hud__sub" id="breaker-countdown">마우스로 손전등을 비춰보세요 · 6초 후 자동 복구</div>
+          <div class="breaker-hud__sub" id="breaker-countdown">${flashlightPrompt} · 6초 후 자동 복구</div>
           <button type="button" class="breaker-hud__btn">⚡ 차단기 올리기</button>
         </div>
       `;
@@ -484,14 +543,22 @@
         overlay.style.setProperty('--fx', `${ev.clientX}px`);
         overlay.style.setProperty('--fy', `${ev.clientY}px`);
       };
+      const onTouchMoveFlash = (ev) => {
+        const t = ev.touches && ev.touches[0];
+        if (!t) return;
+        overlay.style.setProperty('--fx', `${t.clientX}px`);
+        overlay.style.setProperty('--fy', `${t.clientY}px`);
+      };
+      window.addEventListener('pointerdown', onMove, { passive: true });
       window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('touchmove', onTouchMoveFlash, { passive: true });
 
       let remaining = 6;
       const countdownEl = overlay.querySelector('#breaker-countdown');
       const countdownInterval = setInterval(() => {
         remaining--;
         if (countdownEl && remaining > 0) {
-          countdownEl.textContent = `마우스로 손전등을 비춰보세요 · ${remaining}초 후 자동 복구`;
+          countdownEl.textContent = `${flashlightPrompt} · ${remaining}초 후 자동 복구`;
         }
         if (remaining <= 0) restorePower();
       }, 1000);
@@ -501,7 +568,9 @@
         if (restored) return;
         restored = true;
         clearInterval(countdownInterval);
+        window.removeEventListener('pointerdown', onMove);
         window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('touchmove', onTouchMoveFlash);
         playBreakerSfx('restore');
 
         // Fluorescent / LED power-on flicker recovery
@@ -558,15 +627,147 @@
       );
     }
 
-    // Special click handler for theme toggle to clear labels & reset hover timers
+    // ── Mobile Long-Press Overload Easter Egg on .theme-toggle ──
+    const mobileBadge = document.createElement('div');
+    mobileBadge.className = 'theme-overload-badge';
+    mobileBadge.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(mobileBadge);
+
+    let touchHoldTimers = [];
+    let touchHoldEl = null;
+    let touchHoldStart = null;
+    let suppressNextThemeClick = false;
+
+    function vibrateSafe(pattern) {
+      try {
+        if (navigator && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(pattern);
+        }
+      } catch (_) {}
+    }
+
+    function positionMobileBadge(el) {
+      const rect = el.getBoundingClientRect();
+      const top = Math.min(window.innerHeight - 44, rect.bottom + 10);
+      const right = Math.max(12, window.innerWidth - rect.right);
+      mobileBadge.style.top = `${top}px`;
+      mobileBadge.style.right = `${right}px`;
+    }
+
+    function clearTouchHold() {
+      touchHoldTimers.forEach(clearTimeout);
+      touchHoldTimers = [];
+      if (touchHoldEl) {
+        touchHoldEl.classList.remove('is-charging');
+        touchHoldEl.style.removeProperty('--overload-color');
+        touchHoldEl.style.removeProperty('--overload-glow');
+        touchHoldEl = null;
+      }
+      touchHoldStart = null;
+      mobileBadge.classList.remove('is-visible');
+      mobileBadge.removeAttribute('data-stage');
+    }
+
+    function triggerMobileHoldStage(el, msg, stage, shakePx, vibPattern) {
+      if (!touchHoldEl || touchHoldEl !== el) return;
+      suppressNextThemeClick = true;
+      el.classList.add('is-charging');
+      if (stage === 'warn') {
+        el.style.setProperty('--overload-color', '#fbbf24');
+        el.style.setProperty('--overload-glow', 'rgba(251, 191, 36, 0.5)');
+        mobileBadge.setAttribute('data-stage', 'warn');
+      } else if (stage === 'danger') {
+        el.style.setProperty('--overload-color', '#ff4d5e');
+        el.style.setProperty('--overload-glow', 'rgba(255, 77, 94, 0.6)');
+        mobileBadge.setAttribute('data-stage', 'danger');
+      } else {
+        el.style.removeProperty('--overload-color');
+        el.style.removeProperty('--overload-glow');
+        mobileBadge.removeAttribute('data-stage');
+      }
+
+      positionMobileBadge(el);
+      mobileBadge.textContent = msg;
+      mobileBadge.classList.add('is-visible');
+      if (vibPattern) vibrateSafe(vibPattern);
+
+      if (shakePx > 0 && el.animate) {
+        el.animate([
+          { transform: 'translateX(0)' },
+          { transform: `translateX(-${shakePx}px) rotate(-8deg)` },
+          { transform: `translateX(${shakePx}px) rotate(8deg)` },
+          { transform: `translateX(-${shakePx - 1}px) rotate(-4deg)` },
+          { transform: 'translateX(0)' }
+        ], { duration: 240, easing: 'ease-out' });
+      }
+    }
+
+    document.addEventListener('touchstart', (e) => {
+      const el = e.target.closest('.theme-toggle');
+      if (!el || isBlackoutActive) return;
+      const t = e.touches && e.touches[0];
+      if (!t || e.touches.length > 1) return;
+
+      clearTouchHold();
+      suppressNextThemeClick = false;
+      touchHoldEl = el;
+      touchHoldStart = { x: t.clientX, y: t.clientY };
+
+      const firstMsg = document.body.classList.contains('light-mode') ? '⚡ 과전압 감지...' : '🕶️ 눈뽕 주의!';
+      touchHoldTimers.push(
+        setTimeout(() => triggerMobileHoldStage(el, firstMsg, 'info', 0, 12), 350),
+        setTimeout(() => triggerMobileHoldStage(el, '⚡ 과전압!', 'warn', 3, [18, 28, 18]), 950),
+        setTimeout(() => triggerMobileHoldStage(el, '🔥 쇼트 직전...', 'danger', 4, [24, 24, 34]), 1450),
+        setTimeout(() => {
+          triggerMobileHoldStage(el, '💥 차단기 떨어짐!', 'danger', 5, [48, 28, 76]);
+          clearTouchHold();
+          triggerBreakerBlackout(el);
+        }, 1950)
+      );
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!touchHoldEl || !touchHoldStart) return;
+      const t = e.touches && e.touches[0];
+      if (!t || Math.hypot(t.clientX - touchHoldStart.x, t.clientY - touchHoldStart.y) > 18) {
+        clearTouchHold();
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', () => {
+      if (touchHoldEl) {
+        clearTouchHold();
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', () => {
+      if (touchHoldEl) {
+        clearTouchHold();
+      }
+    }, { passive: true });
+
+    document.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.theme-toggle')) {
+        e.preventDefault();
+      }
+    });
+
+    // Special click handler for theme toggle (capture phase suppresses click after mobile long-press)
     document.addEventListener('click', (e) => {
       const el = e.target.closest('.theme-toggle');
       if (!el) return;
+      if (suppressNextThemeClick) {
+        suppressNextThemeClick = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       clearThemeHover();
+      clearTouchHold();
       cursorLabel.classList.remove('is-visible');
       follower.classList.remove('is-hovering');
       cursor.classList.remove('is-hovering');
-    });
+    }, true);
   }
 
   // 4. Card Tilt Effect (Smoothed & Sync with Shine)

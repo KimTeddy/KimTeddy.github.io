@@ -96,8 +96,9 @@
             <h1 class="hero__name">안녕하세요,<br><span class="text-gradient">Teddy Kim</span><br>입니다.</h1>
             <p class="hero__role">하드웨어와 소프트웨어를 직접 설계하고 제작합니다.</p>
             <div class="hero__cta">
-              <a href="projects.html" class="btn btn--primary">프로젝트 보기 →</a>
-              <a href="contact.html" class="btn btn--ghost">연락하기</a>
+              <a href="projects.html" class="btn btn--primary">프로젝트 보기 <span class="btn__arrow" aria-hidden="true">→</span></a>
+              <a href="about.html" class="btn btn--ghost">소개 보기</a>
+              <a href="contact.html" class="hero__text-link">연락하기 <span aria-hidden="true">↗</span></a>
             </div>
           </div>
           <!-- Visual Elements (Right Side) -->
@@ -118,9 +119,15 @@
 
             <div class="hero__code" data-animate="fade-up" data-delay="4">
               <div class="hero__code-header">
-                <span class="hero__code-dot"></span>
-                <span class="hero__code-dot"></span>
-                <span class="hero__code-dot"></span>
+                <div class="hero__code-dots" aria-hidden="true">
+                  <span class="hero__code-dot"></span>
+                  <span class="hero__code-dot"></span>
+                  <span class="hero__code-dot"></span>
+                </div>
+                <a href="about.html" class="hero__code-link" aria-label="About 페이지에서 엔지니어 프로필 보기">
+                  <span>whoami.c</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
               </div>
               <pre class="hero__code-display" id="code-display"><span class="cursor"></span></pre>
             </div>
@@ -140,8 +147,110 @@
         </div>
 
         <div class="bento-grid">
+          <!-- About & Engineer Profile Spotlight -->
+          <div class="card card--tilt-subtle about-spotlight" data-animate="fade-up" data-delay="1">
+            <div class="about-spotlight__content">
+              <div class="about-spotlight__eyebrow">
+                <img src="https://avatars.githubusercontent.com/u/68770209?v=4" alt="Teddy Kim" class="about-spotlight__avatar">
+                <div>
+                  <p class="section-label">About · Engineer Profile</p>
+                  <span class="about-spotlight__meta">Electronic Engineering · Embedded Track</span>
+                </div>
+              </div>
+              <h3 class="about-spotlight__title">하드웨어 설계부터 펌웨어까지 직접 구현하는 엔지니어</h3>
+              <p class="card__desc about-spotlight__desc">
+                전자공학 임베디드 트랙을 바탕으로 MCU 펌웨어·임베디드 SW 개발부터 회로·커스텀 PCB 설계, SMD 수납땜까지 하드웨어와 소프트웨어를 아우르는 융합 설계를 수행합니다.
+              </p>
+              <div class="about-spotlight__pillars">
+                <span class="badge badge--accent">HW · SW 융합</span>
+                <span class="badge">MCU · Firmware</span>
+                <span class="badge">회로 · PCB 설계</span>
+              </div>
+              <div class="about-spotlight__actions">
+                <a href="about.html" class="dashboard__view-all">소개 &amp; 강점 자세히 보기 →</a>
+              </div>
+            </div>
+
+            <div class="about-spotlight__visual" aria-hidden="true">
+              <svg class="about-blueprint" viewBox="0 0 340 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <!-- CAD schematic grid -->
+                <g class="bp-grid" stroke="currentColor" stroke-width="0.6" opacity="0.14">
+                  <line x1="16" y1="40" x2="324" y2="40" />
+                  <line x1="16" y1="84" x2="324" y2="84" />
+                  <line x1="16" y1="128" x2="324" y2="128" />
+                  <line x1="16" y1="172" x2="324" y2="172" />
+                  <line x1="68" y1="16" x2="68" y2="188" />
+                  <line x1="124" y1="16" x2="124" y2="188" />
+                  <line x1="170" y1="16" x2="170" y2="188" />
+                  <line x1="216" y1="16" x2="216" y2="188" />
+                  <line x1="272" y1="16" x2="272" y2="188" />
+                </g>
+                <!-- 45-degree routed PCB traces (exact termination at subsystem edges) -->
+                <g stroke="var(--accent-primary)" stroke-width="1.2" opacity="0.58" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M136 90 H128 L108 70 H102" />
+                  <path d="M136 116 H128 L108 136 H102" />
+                  <path d="M204 90 H212 L232 70 H238" />
+                  <path d="M204 116 H212 L232 136 H238" />
+                </g>
+                <!-- Secondary bus traces -->
+                <g stroke="var(--accent-secondary)" stroke-width="1" opacity="0.45" stroke-dasharray="3 3" stroke-linecap="round">
+                  <path d="M156 72 V56 L144 44 H102" />
+                  <path d="M184 134 V150 L196 162 H238" />
+                </g>
+                <!-- Via pads & terminal pads -->
+                <g fill="var(--bg-secondary)" stroke="var(--accent-primary)" stroke-width="1.2">
+                  <circle cx="128" cy="90" r="2.4" />
+                  <circle cx="128" cy="116" r="2.4" />
+                  <circle cx="212" cy="90" r="2.4" />
+                  <circle cx="212" cy="116" r="2.4" />
+                </g>
+                <g fill="var(--accent-primary)" opacity="0.85">
+                  <circle cx="102" cy="70" r="2" />
+                  <circle cx="102" cy="136" r="2" />
+                  <circle cx="238" cy="70" r="2" />
+                  <circle cx="238" cy="136" r="2" />
+                </g>
+                <!-- Subsystem blocks -->
+                <g stroke="currentColor" stroke-width="1" opacity="0.32" fill="var(--bg-surface)">
+                  <rect x="20" y="34" width="82" height="44" rx="6" />
+                  <rect x="238" y="34" width="82" height="44" rx="6" />
+                  <rect x="20" y="124" width="82" height="44" rx="6" />
+                  <rect x="238" y="124" width="82" height="44" rx="6" />
+                </g>
+                <text x="30" y="53" class="bp-node-title">FIRMWARE</text>
+                <text x="30" y="67" class="bp-label">C · C++ · LINUX</text>
+                <text x="248" y="53" class="bp-node-title">PCB · HW</text>
+                <text x="248" y="67" class="bp-label">KiCad · SMD</text>
+                <text x="30" y="143" class="bp-node-title">COMM · BUS</text>
+                <text x="30" y="157" class="bp-label">SPI · I2C · UART</text>
+                <text x="248" y="143" class="bp-node-title">SENSOR · I/O</text>
+                <text x="248" y="157" class="bp-label">ADC · PWM · RF</text>
+                <!-- Central QFP MCU IC package -->
+                <g stroke="currentColor" stroke-width="1.2" opacity="0.45">
+                  <!-- Top & bottom pins -->
+                  <line x1="150" y1="65" x2="150" y2="72" />
+                  <line x1="160" y1="65" x2="160" y2="72" />
+                  <line x1="170" y1="65" x2="170" y2="72" />
+                  <line x1="180" y1="65" x2="180" y2="72" />
+                  <line x1="190" y1="65" x2="190" y2="72" />
+                  <line x1="150" y1="134" x2="150" y2="141" />
+                  <line x1="160" y1="134" x2="160" y2="141" />
+                  <line x1="170" y1="134" x2="170" y2="141" />
+                  <line x1="180" y1="134" x2="180" y2="141" />
+                  <line x1="190" y1="134" x2="190" y2="141" />
+                </g>
+                <rect x="136" y="72" width="68" height="62" rx="7" fill="var(--bg-primary)" stroke="var(--accent-primary)" stroke-width="1.4" opacity="0.92" />
+                <circle cx="145" cy="81" r="2.2" fill="var(--accent-primary)" />
+                <circle class="bp-pulse" cx="170" cy="103" r="18" stroke="var(--accent-primary)" stroke-width="1" />
+                <text x="170" y="101" text-anchor="middle" class="bp-ic-main">MCU</text>
+                <text x="170" y="114" text-anchor="middle" class="bp-label">EMBEDDED</text>
+              </svg>
+              <span class="about-spotlight__caption">EMBEDDED SYSTEM · HW / SW ARCH</span>
+            </div>
+          </div>
+
           <!-- Statistics Group -->
-          <div class="stats-wrapper" data-animate="fade-up" data-delay="1">
+          <div class="stats-wrapper" data-animate="fade-up" data-delay="2">
             <div class="stats-grid-inner">
               <a href="experience.html" class="card stat-item">
                 <span class="stat__number" data-count="10" data-suffix="+">0</span>
@@ -163,10 +272,13 @@
           </div>
 
           <!-- Featured Project -->
-          <div class="card featured-project" data-animate="fade-up" data-delay="2">
+          <div class="card featured-project" data-animate="fade-up" data-delay="3">
             <a href="projects/armi.html" class="card-overlay-link" aria-label="A.RM.I 프로젝트 상세보기"></a>
             <div>
-              <p class="section-label">Featured Project</p>
+              <div class="card__head-row">
+                <p class="section-label">Featured Project</p>
+                <span class="card__corner-link" aria-hidden="true">↗</span>
+              </div>
               <img src="assets/images/sections/projects/2024/armi.jpg" alt="A.RM.I 프로젝트" class="featured-project__img">
               <h3 class="card__title">A.RM.I — 졸업작품</h3>
               <p class="card__desc">ARM과 AI 모델을 활용한 분산형 저전력 온디바이스 객체인식 군용 경계 감시 시스템</p>
@@ -181,9 +293,14 @@
           </div>
 
           <!-- Tech Stack Preview -->
-          <div class="card tech-stack-card" data-animate="fade-up" data-delay="5">
-            <p class="section-label">Tech Stack</p>
-            <h3 class="card__title" style="margin-bottom:var(--space-4)">기술 스택</h3>
+          <div class="card tech-stack-card" data-animate="fade-up" data-delay="4">
+            <div class="card__head-row">
+              <div>
+                <p class="section-label">Tech Stack</p>
+                <h3 class="card__title">기술 스택</h3>
+              </div>
+              <a href="skills.html" class="card__corner-link" aria-label="기술 스택 전체 보기">↗</a>
+            </div>
             <div class="tech-preview">
               <span class="tech-chip">C</span>
               <span class="tech-chip">C++</span>
@@ -199,29 +316,36 @@
               <span class="tech-chip">ESPHome</span>
               <span class="tech-chip">SOLIDWORKS</span>
             </div>
-            <a href="skills.html" class="dashboard__view-all" style="margin-top:var(--space-4)">자세히 보기 →</a>
+            <a href="skills.html" class="dashboard__view-all" style="margin-top:var(--space-4)">전체 59개 기술 스택 보기 →</a>
           </div>
 
           <!-- Recent Awards -->
-          <div class="card awards-card" data-animate="fade-up" data-delay="6">
-            <p class="section-label">Awards</p>
-            <h3 class="card__title" style="margin-bottom:var(--space-4)">최근 수상</h3>
-            <div class="award-mini">
-              <div class="award-mini__item">
-                <span class="award-mini__name">제22회 임베디드 SW 경진대회</span>
-                <span class="award-mini__type">✨ 입선</span>
+          <div class="card awards-card" data-animate="fade-up" data-delay="5">
+            <div>
+              <div class="card__head-row">
+                <div>
+                  <p class="section-label">Awards</p>
+                  <h3 class="card__title">최근 수상</h3>
+                </div>
+                <a href="experience.html" class="card__corner-link" aria-label="전체 이력 및 수상 내역 보기">↗</a>
               </div>
-              <div class="award-mini__item">
-                <span class="award-mini__name">교내 캡스톤디자인 작품발표회</span>
-                <span class="award-mini__type">🥈 은상</span>
-              </div>
-              <div class="award-mini__item">
-                <span class="award-mini__name">ICT멘토링 학술대회 (ACK 2023)</span>
-                <span class="award-mini__type">🏆 최우수상</span>
-              </div>
-              <div class="award-mini__item">
-                <span class="award-mini__name">교내 캡스톤디자인 경진대회 (2022)</span>
-                <span class="award-mini__type">🏆 대상</span>
+              <div class="award-mini">
+                <div class="award-mini__item">
+                  <span class="award-mini__name">제22회 임베디드 SW 경진대회</span>
+                  <span class="award-mini__type">✨ 입선</span>
+                </div>
+                <div class="award-mini__item">
+                  <span class="award-mini__name">교내 캡스톤디자인 작품발표회</span>
+                  <span class="award-mini__type">🥈 은상</span>
+                </div>
+                <div class="award-mini__item">
+                  <span class="award-mini__name">ICT멘토링 학술대회 (ACK 2023)</span>
+                  <span class="award-mini__type">🏆 최우수상</span>
+                </div>
+                <div class="award-mini__item">
+                  <span class="award-mini__name">교내 캡스톤디자인 경진대회 (2022)</span>
+                  <span class="award-mini__type">🏆 대상</span>
+                </div>
               </div>
             </div>
             <a href="experience.html" class="dashboard__view-all" style="margin-top:var(--space-4)">전체 이력 보기 →</a>
@@ -247,6 +371,17 @@
             <span class="badge badge--accent">STM32</span>
             <span class="badge badge--accent">Hand Soldering</span>
           </div>
+          <div class="pcb-showcase__actions">
+            <a href="pcb.html" class="pcb-showcase__cta pcb-showcase__cta--primary">
+              <span>3D PCB 전시관 입장</span>
+              <span class="pcb-showcase__cta-meta">9 BOARDS</span>
+              <span class="pcb-showcase__cta-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="projects/armi.html" class="pcb-showcase__cta pcb-showcase__cta--ghost">
+              <span>A.RM.I 상세 보기</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         </div>
       </div>
       <a href="https://github.com/KimTeddy/2024_A.RM.I_Public" target="_blank" rel="noopener noreferrer" class="pcb-showcase__link">
@@ -258,6 +393,75 @@
       </a>
       <div class="pcb-showcase__hint" id="pcb-control-hint">
         Rotate: <span class="key">L-Drag</span><span class="sep">|</span>Pan: <span class="key">R-Drag</span><span class="sep">|</span>Zoom: <span class="key">Shift+Scroll</span>
+      </div>
+    </section>
+
+    <!-- Editorial Portfolio Directory & Contact Handoff -->
+    <section class="explore-section" aria-label="포트폴리오 페이지 안내">
+      <div class="container">
+        <div class="explore-header" data-animate="fade-up">
+          <div>
+            <p class="section-label">Explore</p>
+            <h2 class="section-title">더 깊이 들여다보기</h2>
+          </div>
+          <span class="explore-header__count">INDEX · 01 — 06</span>
+        </div>
+
+        <nav class="explore-list" aria-label="주요 페이지 바로가기" data-animate="fade-up">
+          <a href="about.html" class="explore-row">
+            <span class="explore-row__num">01</span>
+            <span class="explore-row__title">About</span>
+            <span class="explore-row__desc">엔지니어 소개, 5가지 핵심 강점과 개발 철학·활동 이야기</span>
+            <span class="explore-row__meta">PROFILE</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="projects.html" class="explore-row">
+            <span class="explore-row__num">02</span>
+            <span class="explore-row__title">Projects</span>
+            <span class="explore-row__desc">졸업작품 A.RM.I부터 로봇·AI·IoT까지 직접 설계하고 구현한 프로젝트</span>
+            <span class="explore-row__meta">20+ WORKS</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="pcb.html" class="explore-row">
+            <span class="explore-row__num">03</span>
+            <span class="explore-row__title">PCB Exhibition</span>
+            <span class="explore-row__desc">KiCad 회로 설계부터 SMD 수납땜까지, 커스텀 PCB 3D 전시관</span>
+            <span class="explore-row__meta">9 BOARDS</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="experience.html" class="explore-row">
+            <span class="explore-row__num">04</span>
+            <span class="explore-row__title">Experience</span>
+            <span class="explore-row__desc">10여 년의 활동 타임라인, 동아리 리더십 및 교내외 경진대회 수상 이력</span>
+            <span class="explore-row__meta">7+ AWARDS</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="skills.html" class="explore-row">
+            <span class="explore-row__num">05</span>
+            <span class="explore-row__title">Skills</span>
+            <span class="explore-row__desc">C/C++·STM32·FPGA·Verilog·KiCad·SOLIDWORKS 기술 스택 보드</span>
+            <span class="explore-row__meta">59 ICs</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="seminars.html" class="explore-row">
+            <span class="explore-row__num">06</span>
+            <span class="explore-row__title">Seminars</span>
+            <span class="explore-row__desc">KiCad PCB 설계·임베디드·리눅스 등 직접 주최하고 진행한 세미나 기록</span>
+            <span class="explore-row__meta">15+ TALKS</span>
+            <span class="explore-row__arrow" aria-hidden="true">→</span>
+          </a>
+        </nav>
+
+        <div class="explore-contact" data-animate="fade-up">
+          <div class="explore-contact__text">
+            <p class="section-label">Contact</p>
+            <p class="explore-contact__desc">GitHub, Blog, YouTube, Email로 편하게 연락하실 수 있습니다.</p>
+          </div>
+          <a href="contact.html" class="btn btn--primary explore-contact__btn">
+            <span>연락하기</span>
+            <span class="btn__arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
       </div>
     </section>
 

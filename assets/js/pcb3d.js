@@ -153,6 +153,134 @@
     controls.minDistance = 0.06;
     controls.maxDistance = 5.0; // Allowed to zoom out to see the whole stage
 
+    // ── Mobile / Touch Scroll-First Protection ──
+    // 터치 기기 기본값은 세로 스크롤 우선(touch-action: pan-y)으로 두어 스크롤 갇힘을 방지하고,
+    // 전용 '3D 회전' 토글을 켰을 때만 1손가락 회전·2손가락 이동·핀치 줌을 활성화합니다.
+    const isTouchPrimary =
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      (isMobileDevice && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+    let touchInteractEnabled = !isTouchPrimary;
+    let setTouchInteract = () => {};
+
+    if (isTouchPrimary) {
+      renderer.domElement.style.touchAction = 'pan-y';
+
+      const showcaseEl = container.closest('.pcb-showcase') || container.parentElement;
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'pcb-touch-toggle';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      toggleBtn.setAttribute('aria-label', '3D PCB 회전 조작 켜기');
+      toggleBtn.innerHTML =
+        '<span class="pcb-touch-toggle__icon" aria-hidden="true">' +
+          '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>' +
+            '<polyline points="16.5 3.5 16.5 7 13 7"/>' +
+            '<circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/>' +
+          '</svg>' +
+        '</span>' +
+        '<span class="pcb-touch-toggle__dot" aria-hidden="true"></span>' +
+        '<span class="pcb-touch-toggle__label">3D 회전</span>';
+
+      const nudgeEl = document.createElement('span');
+      nudgeEl.className = 'pcb-touch-nudge';
+      nudgeEl.setAttribute('aria-hidden', 'true');
+      nudgeEl.textContent = '눌러서 3D 회전 켜기';
+
+      if (showcaseEl) {
+        showcaseEl.appendChild(toggleBtn);
+        showcaseEl.appendChild(nudgeEl);
+      }
+
+      let nudgeTimer = null;
+      const triggerNudge = () => {
+        if (touchInteractEnabled) return;
+        toggleBtn.classList.remove('is-nudging');
+        void toggleBtn.offsetWidth;
+        toggleBtn.classList.add('is-nudging');
+        nudgeEl.classList.add('visible');
+        if (nudgeTimer) clearTimeout(nudgeTimer);
+        nudgeTimer = setTimeout(() => {
+          toggleBtn.classList.remove('is-nudging');
+          nudgeEl.classList.remove('visible');
+        }, 1800);
+      };
+
+      const controlHintRef = document.getElementById('pcb-control-hint');
+
+      setTouchInteract = (enabled) => {
+        touchInteractEnabled = Boolean(enabled);
+        renderer.domElement.style.touchAction = touchInteractEnabled ? 'none' : 'pan-y';
+        container.classList.toggle('is-touch-interactive', touchInteractEnabled);
+        toggleBtn.classList.toggle('is-active', touchInteractEnabled);
+        toggleBtn.setAttribute('aria-pressed', String(touchInteractEnabled));
+        toggleBtn.setAttribute('aria-label', touchInteractEnabled ? '3D PCB 회전 조작 끄고 스크롤 모드로 전환' : '3D PCB 회전 조작 켜기');
+        const labelEl = toggleBtn.querySelector('.pcb-touch-toggle__label');
+        if (labelEl) {
+          labelEl.textContent = touchInteractEnabled ? '조작 중 · 끄기' : '3D 회전';
+        }
+        if (touchInteractEnabled) {
+          nudgeEl.classList.remove('visible');
+          toggleBtn.classList.remove('is-nudging');
+        }
+        if (controlHintRef) {
+          controlHintRef.style.opacity = touchInteractEnabled ? '1' : '0';
+          controlHintRef.style.transform = touchInteractEnabled ? 'translateY(0)' : 'translateY(8px)';
+        }
+      };
+
+      toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTouchInteract(!touchInteractEnabled);
+      });
+
+      // Capture-phase touch gate: block OrbitControls on touch while scroll-locked,
+      // while still letting mouse drag work on hybrid touch laptops.
+      let tapStart = null;
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch' && !touchInteractEnabled) {
+          e.stopImmediatePropagation();
+          tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+        }
+      }, { capture: true });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' && !touchInteractEnabled) {
+          e.stopImmediatePropagation();
+          if (tapStart && tapStart.id === e.pointerId) {
+            if (Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 8) {
+              tapStart.moved = true;
+            }
+          }
+        }
+      }, { capture: true });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' && !touchInteractEnabled) {
+          e.stopImmediatePropagation();
+          if (tapStart && tapStart.id === e.pointerId && !tapStart.moved && (performance.now() - tapStart.t) < 350) {
+            triggerNudge();
+          }
+          tapStart = null;
+        }
+      }, { capture: true });
+
+      renderer.domElement.addEventListener('pointercancel', (e) => {
+        if (e.pointerType === 'touch' && !touchInteractEnabled) {
+          e.stopImmediatePropagation();
+          tapStart = null;
+        }
+      }, { capture: true });
+
+      // Auto-exit 3D mode when tapping outside the PCB showcase
+      document.addEventListener('pointerdown', (e) => {
+        if (!touchInteractEnabled || !showcaseEl) return;
+        if (!showcaseEl.contains(e.target)) {
+          setTouchInteract(false);
+        }
+      }, { passive: true });
+    }
+
     renderer.domElement.addEventListener('wheel', (e) => {
       if (!e.shiftKey) {
         e.stopImmediatePropagation();
@@ -272,49 +400,34 @@
           } else if (!animationId && revealComplete) {
             animate();
           }
+        } else if (isTouchPrimary && touchInteractEnabled) {
+          setTouchInteract(false);
         }
       });
     }, { threshold: 0.1 });
     observer.observe(container);
 
-    // Control hint — 터치 기기에서는 마우스 안내 대신 손가락 제스처 안내로 교체
-    // (about 페이지 Home IoT 섹션과 동일한 방식)
+    // Control hint — 터치 기기에서는 3D 회전 모드가 켜졌을 때만 제스처 안내를 표시
     const controlHint = document.getElementById('pcb-control-hint');
     if (controlHint) {
-      // 터치 지원 여부는 화면 너비가 아니라 기능 감지(코드)로 판단합니다.
-      // maxTouchPoints = 터치 포인트 개수, any-pointer:coarse = 손가락 등 거친 포인터 존재,
-      // ontouchstart = 구형 브라우저 폴백. 셋 중 하나라도 참이면 터치 기기로 봅니다.
-      const isTouchDevice =
-        window.matchMedia('(pointer: coarse)').matches ||
-        isMobileDevice;
-      if (isTouchDevice) {
+      if (isTouchPrimary) {
         controlHint.classList.add('pcb-showcase__hint--touch');
         controlHint.innerHTML =
           'Rotate: <span class="key">1-Finger</span><span class="sep">|</span>' +
           'Pan: <span class="key">2-Fingers</span><span class="sep">|</span>' +
           'Zoom: <span class="key">Pinch</span>';
-      }
+        controlHint.style.opacity = '0';
+      } else {
+        const showHint = () => {
+          controlHint.style.opacity = '1';
+          controlHint.style.transform = 'translateY(0)';
+        };
+        const hideHint = () => {
+          controlHint.style.opacity = '0.5';
+        };
 
-      const showHint = () => {
-        controlHint.style.opacity = '1';
-        controlHint.style.transform = 'translateY(0)';
-      };
-      const hideHint = () => {
-        controlHint.style.opacity = '0.5';
-      };
-
-      container.addEventListener('mouseenter', showHint);
-      container.addEventListener('mouseleave', hideHint);
-
-      // 터치 기기엔 hover가 없으므로, 섹션이 화면에 들어오면 한 번 띄웁니다
-      if (isTouchDevice) {
-        const hintObserver = new IntersectionObserver((entries) => {
-          if (entries[0].isIntersecting) {
-            showHint();
-            hintObserver.disconnect();
-          }
-        }, { threshold: 0.25 });
-        hintObserver.observe(container);
+        container.addEventListener('mouseenter', showHint);
+        container.addEventListener('mouseleave', hideHint);
       }
     }
   }

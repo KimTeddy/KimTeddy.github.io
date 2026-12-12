@@ -610,6 +610,7 @@
         const centerY = rect.height / 2;
 
         state.isHovered = true;
+        card.classList.add('is-tilting');
         const factor = card.classList.contains('card--tilt-subtle') ? 80 : 10;
         state.targetY = (x - centerX) / factor;
         state.targetX = (centerY - y) / factor;
@@ -633,6 +634,7 @@
           state.currentY = 0;
           state.targetX = 0;
           state.targetY = 0;
+          card.classList.remove('is-tilting');
           card._tiltState = null;
           return;
         }
@@ -649,6 +651,7 @@
           state.currentX = 0;
           state.currentY = 0;
           card.style.transform = '';
+          card.classList.remove('is-tilting');
           card._tiltState = null;
           card.style.setProperty('--shine-x', '50%');
           card.style.setProperty('--shine-y', '50%');
@@ -679,7 +682,7 @@
     transitionOverlay.className = 'transition-overlay';
     document.body.appendChild(transitionOverlay);
 
-    const links = document.querySelectorAll('a.stat-item, a.card, .card-overlay-link');
+    const links = document.querySelectorAll('a.stat-item, a.card, .card-overlay-link, .dashboard__view-all, .card__corner-link');
     
     links.forEach(link => {
       link.addEventListener('click', (e) => {
@@ -721,6 +724,7 @@
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
         document.querySelector('.page-wrapper').classList.remove('is-exiting');
+        document.querySelectorAll('.is-entering').forEach(el => el.classList.remove('is-entering'));
         transitionOverlay.classList.remove('is-active');
       }
     });

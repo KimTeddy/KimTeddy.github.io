@@ -216,8 +216,8 @@ body.light-mode .nav {
   overflow: hidden;
 }
 
-/* Disable transform transition when JS tilt is active to prevent jitter */
-.js-tilt-enabled .card:not(.stat-item) {
+/* Disable transform transition only while JS tilt is actively running so fade-up entrance stays smooth */
+.js-tilt-enabled .card.is-tilting:not(.stat-item) {
   transition: border-color var(--transition-base), background var(--transition-base), box-shadow var(--transition-base), opacity var(--transition-base);
 }
 

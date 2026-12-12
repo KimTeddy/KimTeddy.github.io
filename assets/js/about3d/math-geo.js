@@ -89,6 +89,107 @@
   }
 
 
+  function makeCurtain(uSegs = 44, vSegs = 14) {
+    // Watertight, double-sided curved pleated linen curtain panel (x,y,z in ~[-0.5, 0.5]).
+    // Continuous sinusoidal S-wave pleats widen softly from the top rail (v=1) to the floor hem (v=0)
+    // with analytical smooth normals so overhead curtain LEDs catch every curved fold realistically.
+    const p = [], n = [], idx = [];
+    const folds = 3.5;
+    const halfThick = 0.045;
+    const eps = 0.002;
+
+    function evalMid(u, v) {
+      const phase = u * folds * Math.PI * 2 + Math.PI * 0.25;
+      const drop = 1 - v;
+      const amp = 0.26 + 0.16 * Math.pow(drop, 1.25);
+      const bow = 0.055 * Math.sin(drop * Math.PI * 0.78);
+      const xScale = 0.90 + 0.14 * Math.pow(drop, 1.15);
+      const x = (u - 0.5) * xScale + 0.024 * Math.sin(phase) * (0.5 + 0.5 * drop);
+      const y = (v - 0.5) + 0.011 * Math.cos(phase) * drop;
+      const z = Math.cos(phase) * amp + bow;
+      return [x, y, z];
+    }
+
+    function evalSurf(u, v) {
+      const c = evalMid(u, v);
+      const u1 = evalMid(Math.min(1, u + eps), v);
+      const u0 = evalMid(Math.max(0, u - eps), v);
+      const v1 = evalMid(u, Math.min(1, v + eps));
+      const v0 = evalMid(u, Math.max(0, v - eps));
+      const tux = u1[0] - u0[0], tuy = u1[1] - u0[1], tuz = u1[2] - u0[2];
+      const tvx = v1[0] - v0[0], tvy = v1[1] - v0[1], tvz = v1[2] - v0[2];
+      let nx = tuy * tvz - tuz * tvy;
+      let ny = tuz * tvx - tux * tvz;
+      let nz = tux * tvy - tuy * tvx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      return { c, n: [nx, ny, nz] };
+    }
+
+    const stride = uSegs + 1;
+    // Front face (+N offset)
+    for (let j = 0; j <= vSegs; j++) {
+      const v = j / vSegs;
+      for (let i = 0; i <= uSegs; i++) {
+        const u = i / uSegs;
+        const s = evalSurf(u, v);
+        p.push(s.c[0] + s.n[0] * halfThick, s.c[1] + s.n[1] * halfThick, s.c[2] + s.n[2] * halfThick);
+        n.push(s.n[0], s.n[1], s.n[2]);
+      }
+    }
+    for (let j = 0; j < vSegs; j++) {
+      for (let i = 0; i < uSegs; i++) {
+        const a = j * stride + i, b = a + 1, c = a + stride + 1, d = a + stride;
+        idx.push(a, b, c, a, c, d);
+      }
+    }
+
+    // Back face (-N offset, reversed winding)
+    const backBase = p.length / 3;
+    for (let j = 0; j <= vSegs; j++) {
+      const v = j / vSegs;
+      for (let i = 0; i <= uSegs; i++) {
+        const u = i / uSegs;
+        const s = evalSurf(u, v);
+        p.push(s.c[0] - s.n[0] * halfThick, s.c[1] - s.n[1] * halfThick, s.c[2] - s.n[2] * halfThick);
+        n.push(-s.n[0], -s.n[1], -s.n[2]);
+      }
+    }
+    for (let j = 0; j < vSegs; j++) {
+      for (let i = 0; i < uSegs; i++) {
+        const a = backBase + j * stride + i, b = a + 1, c = a + stride + 1, d = a + stride;
+        idx.push(a, c, b, a, d, c);
+      }
+    }
+
+    // Perimeter edge strips (top, bottom, left, right) so volume is 100% watertight
+    function addEdgeQuad(f0, f1, b1, b0, nx, ny, nz) {
+      const base = p.length / 3;
+      const verts = [f0, f1, b1, b0];
+      for (let k = 0; k < 4; k++) {
+        const vi = verts[k] * 3;
+        p.push(p[vi], p[vi + 1], p[vi + 2]);
+        n.push(nx, ny, nz);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+
+    // Top edge (j = vSegs, normal +Y) & Bottom edge (j = 0, normal -Y)
+    const topRow = vSegs * stride;
+    for (let i = 0; i < uSegs; i++) {
+      addEdgeQuad(topRow + i, topRow + i + 1, backBase + topRow + i + 1, backBase + topRow + i, 0, 1, 0);
+      addEdgeQuad(i + 1, i, backBase + i, backBase + i + 1, 0, -1, 0);
+    }
+    // Left edge (i = 0, normal -X) & Right edge (i = uSegs, normal +X)
+    for (let j = 0; j < vSegs; j++) {
+      const r0 = j * stride, r1 = (j + 1) * stride;
+      addEdgeQuad(r0, r1, backBase + r1, backBase + r0, -1, 0, 0);
+      addEdgeQuad(r1 + uSegs, r0 + uSegs, backBase + r0 + uSegs, backBase + r1 + uSegs, 1, 0, 0);
+    }
+
+    return { pos: new Float32Array(p), norm: new Float32Array(n), idx: new Uint16Array(idx) };
+  }
+
   const persp = (fov, asp, n, f) => {
     const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f);
     return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0]);
@@ -211,6 +312,7 @@
     makeBox,
     makeCylinder,
     makeDome,
+    makeCurtain,
     persp,
     ortho,
     lookAt,

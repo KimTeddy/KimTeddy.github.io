@@ -24,7 +24,7 @@
   const A3D = window.About3D || {};
   const {
     ENABLE_TV_MC_HOTBAR, CHAPTERS, FALLBACK_NODES, STAGE_Y, HOME_SCALE, ROOMS, VAC_PATH,
-    makeBox, makeCylinder, makeDome, persp, ortho, lookAt, mul4, inv4, hexToRgb,
+    makeBox, makeCylinder, makeDome, makeCurtain, persp, ortho, lookAt, mul4, inv4, hexToRgb,
     rayBox, TV_SCREEN_LOGICAL_W, TV_SCREEN_LOGICAL_H, computeCssMatrix3d
   } = A3D;
   const {
@@ -181,6 +181,7 @@
   const geo = makeBox();
   const cylGeo = makeCylinder(28);
   const domeGeo = makeDome(28, 7);
+  const curtainGeo = makeCurtain(44, 14);
   const MAX_INST = 1500;
   const instData = new Float32Array(MAX_INST * 16);
 
@@ -191,6 +192,7 @@
   const vao = makeInstancedVAO(geo, instBuf);
   const cylVao = makeInstancedVAO(cylGeo, instBuf);
   const domeVao = makeInstancedVAO(domeGeo, instBuf);
+  const curtainVao = makeInstancedVAO(curtainGeo, instBuf);
 
   const MAX_CYL = 64;
   const cylData = new Float32Array(MAX_CYL * 16);
@@ -198,6 +200,9 @@
   const MAX_DOME = 12;
   const domeData = new Float32Array(MAX_DOME * 16);
   let nDome = 0;
+  const MAX_CURTAIN = 8;
+  const curtainData = new Float32Array(MAX_CURTAIN * 16);
+  let nCurtain = 0;
 
   // --- 4. Matrix & Instance Helpers ---
   let nInst = 0;
@@ -222,6 +227,11 @@
   function dome(px, py, pz, sx, sy, sz, r, g, b, em = 0, matType = 0) {
     if (nDome >= MAX_DOME) return;
     pushScaled(domeData, nDome++, px, py, pz, sx, sy, sz, r, g, b, em, matType);
+  }
+
+  function curtain(px, py, pz, sx, sy, sz, r, g, b, em = 0, matType = 0) {
+    if (nCurtain >= MAX_CURTAIN) return;
+    pushScaled(curtainData, nCurtain++, px, py, pz, sx, sy, sz, r, g, b, em, matType);
   }
 
   function glassBox(px, py, pz, sx, sy, sz) {
@@ -1753,7 +1763,7 @@
       A3D.renderHomeStage({
         st, dt, t, damp, STAGE_Y, HOME_SCALE, ROOMS, VAC_PATH,
         vacState, cabinetDoor, homeNodes, homePackets, homeRings, tvTour,
-        box, cyl, dome, addVerandaWindow, fireHomePacket, syncHaUI, playNote
+        box, cyl, dome, curtain, addVerandaWindow, fireHomePacket, syncHaUI, playNote
       });
     } else if (st.chapter === 1 && A3D.renderArmiStage) {
       A3D.renderArmiStage({
@@ -1787,7 +1797,13 @@
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, domeData.subarray(0, nDome * 16));
       gl.drawElementsInstanced(gl.TRIANGLES, domeGeo.idx.length, gl.UNSIGNED_SHORT, 0, nDome);
     }
-    if (nCyl > 0 || nDome > 0) {
+    if (nCurtain > 0) {
+      gl.bindVertexArray(curtainVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, curtainData.subarray(0, nCurtain * 16));
+      gl.drawElementsInstanced(gl.TRIANGLES, curtainGeo.idx.length, gl.UNSIGNED_SHORT, 0, nCurtain);
+    }
+    if (nCyl > 0 || nDome > 0 || nCurtain > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, instData.subarray(0, nInst * 16));
     }
@@ -1876,6 +1892,12 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, domeData.subarray(0, nDome * 16));
       gl.drawElementsInstanced(gl.TRIANGLES, domeGeo.idx.length, gl.UNSIGNED_SHORT, 0, nDome);
+    }
+    if (nCurtain > 0) {
+      gl.bindVertexArray(curtainVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, curtainData.subarray(0, nCurtain * 16));
+      gl.drawElementsInstanced(gl.TRIANGLES, curtainGeo.idx.length, gl.UNSIGNED_SHORT, 0, nCurtain);
     }
 
     // Translucent Glass Sub-Pass (veranda doors & windows — real alpha blend, bloom mask untouched)

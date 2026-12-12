@@ -6,7 +6,7 @@
     const {
       st, dt, t, damp, STAGE_Y, HOME_SCALE, ROOMS, VAC_PATH,
       vacState, cabinetDoor, homeNodes, homePackets, homeRings, tvTour,
-      box, cyl, dome, addVerandaWindow, fireHomePacket, syncHaUI, playNote
+      box, cyl, dome, curtain, addVerandaWindow, fireHomePacket, syncHaUI, playNote
     } = ctx;
 
     // >>> STAGE 0 (Y = 0): SMART HOME 3D FLOORPLAN <<<
@@ -171,13 +171,14 @@
       box(-7.36 * S, yFloor + 0.025, 1.0 * S, 0, 0, 0, 0.16, 0.035, 0.34, 0.20, 0.23, 0.28, 0, 1); // Dock ramp
       box(-7.36 * S, yFloor + 0.38, 1.0 * S, 0, 0, 0, 0.015, 0.02, 0.12, 0.05, 0.90, 0.66, 0.65, 0); // Dock status LED
 
-      // Living room veranda pleated curtains (flanking the glass doors, catching warm curtain LED glow)
-      for (let p = 0; p < 4; p++) {
-        const pleatX1 = (-7.15 + p * 0.28) * S;
-        const pleatX2 = (0.25 - p * 0.28) * S;
-        const waveZ = (7.54 + (p % 2) * 0.10) * S;
-        box(pleatX1, yFloor + 0.59, waveZ, 0, 0, 0, 0.10, 1.16, 0.08, 0.84, 0.82, 0.78, 0, 6);
-        box(pleatX2, yFloor + 0.59, waveZ, 0, 0, 0, 0.10, 1.16, 0.08, 0.84, 0.82, 0.78, 0, 6);
+      // Living room veranda curved pleated linen curtains + slim brushed aluminum curtain rail
+      const curZ = 7.45 * S;
+      box(-3.45 * S, yFloor + 1.185, curZ, 0, 0, 0, 7.95 * S, 0.026, 0.036, 0.78, 0.80, 0.84, 0, 1);
+      if (curtain) {
+        const curW = 1.48 * S, curH = 1.15, curD = 0.22;
+        const cR = 0.89 + lm * 0.05, cG = 0.86 + lm * 0.05, cB = 0.80 + lm * 0.05;
+        curtain(-6.68 * S, yFloor + 0.59, curZ, curW, curH, curD, cR, cG, cB, 0, 0);
+        curtain(-0.22 * S, yFloor + 0.59, curZ, curW, curH, curD, cR, cG, cB, 0, 0);
       }
 
       // Master Bedroom — Queen Bed (walnut frame, mattress, duvet, 2 pillows) + Nightstand & warm lamp

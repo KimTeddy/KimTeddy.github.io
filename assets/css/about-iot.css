@@ -175,8 +175,31 @@ body.light-mode .iot-tip__desc {
   pointer-events: auto;
 }
 
-.iot-tv-screen.visible.is-ambient {
+.iot-tv-screen.visible.is-ambient,
+.iot-studio__sticky.is-touch-orbit .iot-tv-screen.visible {
   pointer-events: none;
+}
+
+/* Mobile-only 3D Orbit Dial inside TV Tour HUD (top-left, opposite .iot-tv-close) */
+.iot-touch-toggle.iot-tv-touch-toggle {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: 58px;
+  height: 58px;
+  z-index: 5;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s, background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.iot-studio--touch.tv-tour-active .iot-touch-toggle.iot-tv-touch-toggle {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
 .iot-tv-screen iframe {
@@ -192,6 +215,9 @@ body.light-mode .iot-tip__desc {
   right: 24px;
   z-index: 5;
   display: inline-flex;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   align-items: center;
   gap: 8px;
   padding: 9px 15px;
@@ -255,6 +281,15 @@ body.light-mode .iot-tip__desc {
   align-items: flex-end;
   justify-content: flex-end;
   filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.55));
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.iot-tv-remote:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .iot-tv-remote.visible {
@@ -354,6 +389,9 @@ body.light-mode .iot-tip__desc {
   bottom: 18px;
   z-index: 6;
   display: flex;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   flex-direction: column;
   align-items: center;
   gap: 7px;
@@ -672,21 +710,27 @@ body.light-mode .iot-tip__desc {
 .iot-chip-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  background: var(--studio-glass);
+  gap: 6px;
+  background: rgba(16, 18, 28, 0.86);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--studio-glass-border);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--radius-md);
-  padding: 9px 13px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--studio-ink);
+  padding: 9px 14px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f4f6fc;
   box-shadow: var(--studio-shadow);
   transition: transform 0.14s, background 0.18s, color 0.18s, border-color 0.18s;
   white-space: nowrap;
+}
+
+body.light-mode .iot-chip-btn {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(17, 17, 24, 0.14);
+  color: #111118;
 }
 
 .iot-chip-btn:hover {
@@ -762,15 +806,17 @@ body.light-mode .iot-chip-btn--accent {
 
 .ha-cta__label {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .ha-cta__pill {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 2px 7px;
+  letter-spacing: -0.02em;
+  padding: 2px 8px;
   border-radius: 999px;
   background: rgba(6, 19, 14, 0.16);
   color: #06130e;
@@ -1255,8 +1301,8 @@ body.light-mode .iot-story__guide li span {
   }
 
   .iot-chip-btn {
-    padding: 7px 9px;
-    font-size: 10.5px;
+    padding: 7px 10px;
+    font-size: 11.5px;
     white-space: nowrap;
   }
 
@@ -1435,10 +1481,10 @@ body.light-mode .iot-story__guide li span {
   }
 }
 
-/* Mobile / Touch Scroll-First 3D Orbit Toggle Bar */
+/* Mobile / Touch Scroll-First 3D Orbit Circular Dial Bar */
 .iot-touch-bar {
   display: none;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
@@ -1450,7 +1496,8 @@ body.light-mode .iot-story__guide li span {
 }
 
 .iot-touch-bar__hint {
-  padding: 5px 10px;
+  padding: 5px 11px;
+  margin-bottom: 4px;
   border-radius: var(--radius-full);
   background: var(--studio-glass);
   backdrop-filter: blur(12px);
@@ -1473,69 +1520,91 @@ body.light-mode .iot-story__guide li span {
 }
 
 .iot-touch-toggle {
+  position: relative;
   pointer-events: auto;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 13px;
-  border-radius: var(--radius-full);
+  justify-content: center;
+  flex-shrink: 0;
   background: var(--studio-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--studio-glass-border);
   color: var(--studio-ink);
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  flex-shrink: 0;
   box-shadow: var(--studio-shadow);
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .iot-touch-toggle:active {
-  transform: scale(0.96);
+  transform: scale(0.94);
 }
 
-.iot-touch-toggle__icon {
-  display: inline-flex;
-  width: 14px;
-  height: 14px;
-  color: var(--studio-accent);
-  flex-shrink: 0;
-}
-
-.iot-touch-toggle__icon svg {
+.iot-touch-toggle__ring {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  animation: orbit-dial-spin 22s linear infinite;
 }
 
-.iot-touch-toggle__dot {
-  display: none;
-  width: 7px;
-  height: 7px;
+.iot-touch-toggle__ring-text {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  fill: var(--studio-ink);
+  opacity: 0.86;
+  transition: fill 0.2s ease, opacity 0.2s ease;
+}
+
+.iot-touch-toggle__core {
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: var(--studio-accent);
-  box-shadow: 0 0 8px rgba(var(--accent-primary-rgb), 0.85);
-  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--accent-primary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.28);
+  color: var(--studio-accent);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.iot-touch-toggle__core svg {
+  width: 16px;
+  height: 16px;
 }
 
 .iot-touch-toggle.is-active {
   background: rgba(var(--accent-primary-rgb), 0.18);
   border-color: var(--studio-accent);
-  color: var(--studio-ink);
-  box-shadow: 0 0 18px rgba(var(--accent-primary-rgb), 0.28), var(--studio-shadow);
+  box-shadow: 0 0 22px rgba(var(--accent-primary-rgb), 0.34), var(--studio-shadow);
 }
 
-.iot-touch-toggle.is-active .iot-touch-toggle__icon {
-  display: none;
+.iot-touch-toggle.is-active .iot-touch-toggle__ring {
+  animation-duration: 9s;
 }
 
-.iot-touch-toggle.is-active .iot-touch-toggle__dot {
-  display: inline-block;
-  animation: pcb-touch-dot 1.8s ease-in-out infinite;
+.iot-touch-toggle.is-active .iot-touch-toggle__ring-text {
+  fill: var(--studio-accent);
+  opacity: 1;
+  font-size: 11.2px;
+}
+
+.iot-touch-toggle.is-active .iot-touch-toggle__core {
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
+  color: var(--studio-accent-ink);
 }
 
 /* ==========================================================================

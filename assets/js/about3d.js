@@ -744,6 +744,10 @@
       tvCloseEl.classList.add('visible');
       tvCloseEl.setAttribute('aria-hidden', 'false');
     }
+    const tvTouchBtn = $('iotTvTouchOrbit');
+    if (tvTouchBtn && isTouchPrimary) {
+      tvTouchBtn.setAttribute('aria-hidden', 'false');
+    }
 
     clearTimeout(tvTour.timer);
     if (ENABLE_TV_MC_HOTBAR) {
@@ -833,6 +837,10 @@
     if (tvCloseEl) {
       tvCloseEl.classList.remove('visible');
       tvCloseEl.setAttribute('aria-hidden', 'true');
+    }
+    const tvTouchBtn = $('iotTvTouchOrbit');
+    if (tvTouchBtn) {
+      tvTouchBtn.setAttribute('aria-hidden', 'true');
     }
     // Keep the video playing right on the 3D TV in ambient mode, muted so it won't disturb 3D exploration
     if (tvTour.playing) {
@@ -1158,7 +1166,7 @@
   let touchTap = null;
   const touchBarEl = $('iotTouchBar');
   const touchHintEl = $('iotTouchHint');
-  const touchOrbitBtn = $('iotBtnTouchOrbit');
+  const touchOrbitBtns = [$('iotBtnTouchOrbit'), $('iotTvTouchOrbit')].filter(Boolean);
 
   function setTouchOrbit(enabled) {
     if (!isTouchPrimary) return;
@@ -1166,17 +1174,17 @@
     canvas.classList.toggle('touch-scroll-mode', !touchOrbitEnabled);
     stickyEl.classList.toggle('is-touch-orbit', touchOrbitEnabled);
     if (touchBarEl) touchBarEl.classList.toggle('is-active', touchOrbitEnabled);
-    if (touchOrbitBtn) {
-      touchOrbitBtn.classList.toggle('is-active', touchOrbitEnabled);
-      touchOrbitBtn.setAttribute('aria-pressed', String(touchOrbitEnabled));
-      touchOrbitBtn.setAttribute('aria-label', touchOrbitEnabled ? '3D 공간 회전 조작 끄고 스크롤 모드로 전환' : '3D 공간 회전 조작 켜기');
-      const labelEl = touchOrbitBtn.querySelector('.iot-touch-toggle__label');
-      if (labelEl) labelEl.textContent = touchOrbitEnabled ? '조작 중 · 끄기' : '3D 회전';
-    }
+    touchOrbitBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', touchOrbitEnabled);
+      btn.setAttribute('aria-pressed', String(touchOrbitEnabled));
+      btn.setAttribute('aria-label', touchOrbitEnabled ? '3D 공간 회전 조작 끄고 스크롤 모드로 전환' : '3D 공간 회전 조작 켜기');
+      const ringPathEl = btn.querySelector('textPath');
+      if (ringPathEl) ringPathEl.textContent = touchOrbitEnabled ? '회전 중 · 끄기 · 회전 중 · ' : '3D 회전 · 3D 회전 · ';
+    });
     if (touchHintEl) {
       touchHintEl.textContent = touchOrbitEnabled
-        ? '1손가락 회전 · 2손가락 이동/확대'
-        : '스크롤 우선 · 기기 탭 가능';
+        ? '1손가락 회전 · 2손가락 이동·확대'
+        : '2손가락 이동·확대 · 기기 탭 가능';
     }
     if (!touchOrbitEnabled) {
       activePointers.clear();
@@ -1190,12 +1198,12 @@
   if (isTouchPrimary) {
     section.classList.add('iot-studio--touch');
     setTouchOrbit(false);
-    if (touchOrbitBtn) {
-      touchOrbitBtn.addEventListener('click', (e) => {
+    touchOrbitBtns.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
         setTouchOrbit(!touchOrbitEnabled);
       });
-    }
+    });
     // Auto-exit 3D orbit when tapping outside #home-iot
     document.addEventListener('pointerdown', (e) => {
       if (!touchOrbitEnabled) return;
@@ -1278,12 +1286,31 @@
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // Prevent native browser pinch-zoom when 2 fingers touch the 3D canvas (allows always-on 2-finger pan/zoom)
+  const preventTwoFingerNative = (e) => {
+    if (e.touches && e.touches.length >= 2) e.preventDefault();
+  };
+  canvas.addEventListener('touchstart', preventTwoFingerNative, { passive: false });
+  canvas.addEventListener('touchmove', preventTwoFingerNative, { passive: false });
+
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && !touchOrbitEnabled) {
-      // Scroll-first mode: do NOT capture pointer so native vertical scroll runs freely,
-      // while still detecting clean 1-finger taps on IoT devices.
-      touchTap = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
-      updatePointerNDC(e);
+      // 1-finger touch: do NOT capture pointer so native vertical scroll runs freely, while 1-tap still selects devices.
+      // 2-finger touch: ALWAYS enable 2-finger pan + pinch-to-zoom even when 3D rotation button is OFF.
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1) {
+        touchTap = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        updatePointerNDC(e);
+      } else if (activePointers.size === 2 && !tvTour.active) {
+        touchTap = null;
+        const pts = Array.from(activePointers.values());
+        pinchDist0 = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinchMidX = (pts[0].x + pts[1].x) * 0.5;
+        pinchMidY = (pts[0].y + pts[1].y) * 0.5;
+        st.drag = true;
+        st.moved = true;
+        canvas.classList.add('dragging');
+      }
       return;
     }
     canvas.setPointerCapture(e.pointerId);
@@ -1314,18 +1341,10 @@
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' && !touchOrbitEnabled) {
-      if (touchTap && touchTap.id === e.pointerId) {
-        if (Math.hypot(e.clientX - touchTap.x, e.clientY - touchTap.y) > 8) {
-          touchTap.moved = true;
-        }
-      }
-      return;
-    }
     if (activePointers.has(e.pointerId)) {
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
-    if (activePointers.size === 2) {
+    if (activePointers.size === 2 && !tvTour.active) {
       const pts = Array.from(activePointers.values());
       const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       const curMidX = (pts[0].x + pts[1].x) * 0.5;
@@ -1339,6 +1358,14 @@
       pinchMidX = curMidX;
       pinchMidY = curMidY;
       st.moved = true;
+      return;
+    }
+    if (e.pointerType === 'touch' && !touchOrbitEnabled) {
+      if (touchTap && touchTap.id === e.pointerId) {
+        if (Math.hypot(e.clientX - touchTap.x, e.clientY - touchTap.y) > 8) {
+          touchTap.moved = true;
+        }
+      }
       return;
     }
 
@@ -1366,6 +1393,20 @@
 
   function handlePointerRelease(e) {
     if (e.pointerType === 'touch' && !touchOrbitEnabled) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 1) {
+        // End 2-finger pan/zoom cleanly without letting remaining 1 finger rotate
+        st.drag = false;
+        st.moved = true;
+        touchTap = null;
+        canvas.classList.remove('dragging');
+        return;
+      }
+      if (st.drag) {
+        st.drag = false;
+        panMode = false;
+        canvas.classList.remove('dragging');
+      }
       if (touchTap && touchTap.id === e.pointerId) {
         const wasTap = (e.type === 'pointerup' && !touchTap.moved);
         touchTap = null;
@@ -1755,6 +1796,7 @@
     nInst = 0;
     nCyl = 0;
     nDome = 0;
+    nCurtain = 0;
     nGlass = 0;
     const t = st.time;
     const damp = Math.exp(-dt * 7.8);

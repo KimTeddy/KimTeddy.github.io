@@ -242,6 +242,21 @@
           <div class="mc-slot mc-slot--empty" aria-hidden="true"><span class="mc-slot__num">5</span></div>
         </div>
       </div>
+      <button type="button" id="iotTvTouchOrbit" class="iot-touch-toggle iot-tv-touch-toggle" aria-pressed="false" aria-hidden="true" aria-label="TV 시청 중 3D 화면 회전 켜기">
+        <svg class="iot-touch-toggle__ring" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><path id="iotTvOrbitTextPath" d="M 50,50 m -35,0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0"/></defs>
+          <text class="iot-touch-toggle__ring-text" textLength="208" lengthAdjust="spacing">
+            <textPath href="#iotTvOrbitTextPath" startOffset="0%">3D 회전 · 3D 회전 · </textPath>
+          </text>
+        </svg>
+        <span class="iot-touch-toggle__core" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 8.5 15.5 8.5"/>
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+          </svg>
+        </span>
+      </button>
       <button type="button" id="iotTvClose" class="iot-tv-close" aria-hidden="true">
         <span>← 3D 공간으로 돌아가기</span>
         <kbd>ESC</kbd>
@@ -269,7 +284,7 @@
               <span class="ha-cta__pill">조명 제어</span>
             </button>
             <button type="button" class="iot-chip-btn iot-chip-btn--accent" id="iot-video-btn">▶ 투어 영상</button>
-            <a href="https://blog.naver.com/teddy_02/222859866355" target="_blank" rel="noopener noreferrer" class="iot-chip-btn" id="iot-gallery-link">📸 야경 보기 ↗</a>
+            <a href="https://blog.naver.com/teddy_02/222859866355" target="_blank" rel="noopener noreferrer" class="iot-chip-btn" id="iot-gallery-link" title="실제 집의 스마트홈 야경 사진 보기">📸 실제 야경 ↗</a>
           </div>
         </div>
 
@@ -329,17 +344,21 @@
           </div>
 
           <div class="iot-touch-bar" id="iotTouchBar">
-            <span class="iot-touch-bar__hint" id="iotTouchHint">스크롤 우선 · 기기 탭 가능</span>
+            <span class="iot-touch-bar__hint" id="iotTouchHint">2손가락 이동·확대 · 기기 탭 가능</span>
             <button type="button" class="iot-touch-toggle" id="iotBtnTouchOrbit" aria-pressed="false" aria-label="3D 공간 회전 조작 켜기">
-              <span class="iot-touch-toggle__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
-                  <polyline points="16.5 3.5 16.5 7 13 7"/>
-                  <circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/>
+              <svg class="iot-touch-toggle__ring" viewBox="0 0 100 100" aria-hidden="true">
+                <defs><path id="iotOrbitTextPath" d="M 50,50 m -35,0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0"/></defs>
+                <text class="iot-touch-toggle__ring-text" textLength="208" lengthAdjust="spacing">
+                  <textPath href="#iotOrbitTextPath" startOffset="0%">3D 회전 · 3D 회전 · </textPath>
+                </text>
+              </svg>
+              <span class="iot-touch-toggle__core" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <polyline points="21 3 21 8.5 15.5 8.5"/>
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
                 </svg>
               </span>
-              <span class="iot-touch-toggle__dot" aria-hidden="true"></span>
-              <span class="iot-touch-toggle__label">3D 회전</span>
             </button>
           </div>
 

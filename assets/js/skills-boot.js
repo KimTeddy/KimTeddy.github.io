@@ -107,16 +107,19 @@
 
   // Smooth C1-continuous speed-ramp LUT:
   // Deliberate slow cruise on Card 1-2 -> dynamic acceleration on Cards 3-5 -> silky cushion onto Card 6
-  function buildSpeedRamp() {
+  function buildSpeedRamp(multiCol) {
     const N = 128;
     const pos = new Float32Array(N + 1);
     const vel = new Float32Array(N + 1);
     let maxV = 0;
     let accum = 0;
+    const baseV = multiCol ? 0.56 : 0.24;
+    const gainV = multiCol ? 1.55 : 2.45;
+    const powV = multiCol ? 1.35 : 1.75;
 
     for (let i = 0; i <= N; i++) {
       const u = i / N;
-      let v = 0.24 + 2.45 * Math.pow(u, 1.75);
+      let v = baseV + gainV * Math.pow(u, powV);
       if (u > 0.80) {
         const k = (u - 0.80) / 0.20;
         const c = Math.cos((k * Math.PI) / 2);
@@ -215,7 +218,7 @@
     let cancelled = false;
     let finished = false;
     let started = false;
-    let activeFocusIdx = -1;
+    let activeFocusSet = new Set();
 
     let navEl = null;
     let blobsEl = null;
@@ -229,19 +232,19 @@
     let trackCard0 = 200;
     let trackEnd = 2000;
 
-    const sampleRamp = buildSpeedRamp();
+    let sampleRamp = buildSpeedRamp(false);
     const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
     const easeInOutQuart = (t) => (t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2);
 
-    const P1_MS = 400;   // Pitch-in + Card 1 ignition
-    const P2_MS = 1520;  // Slow-start accelerating fly-over across Cards 1 -> 6
-    const P3_MS = 200;   // Finale beat on Card 6 (SYS READY)
-    const P4_MS = 680;   // Silky return flight & 0px-jump 2D touchdown
+    let P1_MS = 400;   // Pitch-in + Card 1 ignition
+    let P2_MS = 1520;  // Slow-start accelerating fly-over across Cards 1 -> 6
+    let P3_MS = 200;   // Finale beat on Card 6 (SYS READY)
+    let P4_MS = 680;   // Silky return flight & 0px-jump 2D touchdown
 
-    const T1 = P1_MS;
-    const T2 = T1 + P2_MS;
-    const T3 = T2 + P3_MS;
-    const T4 = T3 + P4_MS; // 2800ms total
+    let T1 = P1_MS;
+    let T2 = T1 + P2_MS;
+    let T3 = T2 + P3_MS;
+    let T4 = T3 + P4_MS; // 2800ms total on 1-col mobile (tightened for 2-col diagonal snap)
 
     function sampleCamera(ms) {
       const t = Math.max(0, Math.min(T4, ms));
@@ -284,7 +287,7 @@
       };
     }
 
-    function evalCardPose(i, cam, tMs, triggerMs) {
+    function evalCardPose(i, cam, tMs, triggerMs, isMultiCol) {
       const meta = cardMetrics[i];
       const s = meta.center - cam.trackY;
       const halfH = meta.height * 0.5;
@@ -311,15 +314,29 @@
       }
 
       const focusBell = Math.exp(-Math.pow(s / 240, 2));
-      const liftZ = 16 * cam.tiltAmt * focusBell;
+      let diagLiftZ = 0;
+      if (isMultiCol && cam.tiltAmt > 0.005) {
+        if (tMs <= triggerMs) {
+          diagLiftZ = -8 * cam.tiltAmt;
+        } else {
+          // C1-continuous smooth rise (-8px -> buoyant +6.5px peak -> 0px settle over 280ms)
+          const u = Math.min(1, (tMs - triggerMs) / 280);
+          const smooth = u * u * (3 - 2 * u);
+          const buoy = 10 * Math.sin(u * Math.PI) * (1 - 0.3 * u);
+          diagLiftZ = (-8 * (1 - smooth) + buoy) * cam.tiltAmt;
+        }
+      }
+      const liftZ = 16 * cam.tiltAmt * focusBell + diagLiftZ;
 
       const dyPx = yTarget - meta.center;
       const zPx = zSafe + liftZ;
 
       let poweredAlpha = 0.24;
       if (tMs >= triggerMs) {
-        const pAlpha = Math.min(1, (tMs - triggerMs) / 240);
-        poweredAlpha = 0.24 + 0.76 * (1 - Math.pow(1 - pAlpha, 2));
+        const rampDur = isMultiCol ? 220 : 240;
+        const pAlpha = Math.min(1, (tMs - triggerMs) / rampDur);
+        const smoothA = pAlpha * pAlpha * (3 - 2 * pAlpha);
+        poweredAlpha = 0.24 + 0.76 * smoothA;
       }
 
       let depthAlpha = 1;
@@ -370,11 +387,15 @@
       masterAnim = null;
     }
 
-    function setFocusCard(nextIdx) {
-      if (nextIdx === activeFocusIdx) return;
-      if (activeFocusIdx >= 0) cards[activeFocusIdx].classList.remove('is-cinema-focus');
-      if (nextIdx >= 0) cards[nextIdx].classList.add('is-cinema-focus');
-      activeFocusIdx = nextIdx;
+    function setFocusCards(indices) {
+      const nextSet = new Set(indices);
+      activeFocusSet.forEach((idx) => {
+        if (!nextSet.has(idx) && cards[idx]) cards[idx].classList.remove('is-cinema-focus');
+      });
+      nextSet.forEach((idx) => {
+        if (!activeFocusSet.has(idx) && cards[idx]) cards[idx].classList.add('is-cinema-focus');
+      });
+      activeFocusSet = nextSet;
     }
 
     function teardownCinema() {
@@ -428,7 +449,7 @@
 
       // Immediately power all cards so nothing stays dimmed after user interrupts
       cards.forEach((c) => c.classList.add('is-powered'));
-      setFocusCard(-1);
+      setFocusCards([]);
       mountedCount = allChips.length;
       setStatus(allChips.length, true, false);
 
@@ -523,8 +544,24 @@
       cardMetrics = cards.map((c) => {
         const top = c.offsetTop;
         const height = c.offsetHeight;
-        return { top, height, center: top + height * 0.5 };
+        return { top, height, center: top + height * 0.5, rowIdx: 0, colIdx: 0 };
       });
+
+      // Detect multi-column rows (e.g., 2-column layout on 481px–768px) via offsetTop grouping
+      let curRow = 0;
+      let curCol = 0;
+      let maxCols = 1;
+      for (let i = 0; i < cardMetrics.length; i++) {
+        if (i > 0 && Math.abs(cardMetrics[i].top - cardMetrics[i - 1].top) > 24) {
+          curRow++;
+          curCol = 0;
+        } else if (i > 0) {
+          curCol++;
+        }
+        cardMetrics[i].rowIdx = curRow;
+        cardMetrics[i].colIdx = curCol;
+        if (curCol + 1 > maxCols) maxCols = curCol + 1;
+      }
 
       const lastMetric = cardMetrics[cardMetrics.length - 1];
       if (!lastMetric || (bentoTop + lastMetric.top + lastMetric.height) - winH < 120) {
@@ -539,33 +576,101 @@
       trackEnd = lastMetric.center;
 
       // Precompute exact card power-up timestamps & focus intervals analytically
-      const triggerMs = new Array(cards.length).fill(T2);
-      triggerMs[0] = Math.round(P1_MS * 0.22); // ~88ms
-      const focusEvents = [];
-      let prevFocus = -1;
-
-      for (let t = 0; t <= T4; t += 10) {
-        const cam = sampleCamera(t);
-        for (let i = 1; i < cards.length; i++) {
-          if (triggerMs[i] === T2 && t >= T1 && cam.trackY >= cardMetrics[i].center - 220) {
-            triggerMs[i] = t;
+      const isMultiCol = maxCols > 1;
+      if (isMultiCol) {
+        // Silky, camera-synced 2-column diagonal sweep (~1.8s total)
+        sampleRamp = buildSpeedRamp(true);
+        P1_MS = 260;
+        P2_MS = 840;
+        P3_MS = 180;
+        P4_MS = 520;
+        T1 = P1_MS;
+        T2 = T1 + P2_MS;
+        T3 = T2 + P3_MS;
+        T4 = T3 + P4_MS; // 1800ms total
+        cards.forEach((card) => {
+          const rows = card.querySelectorAll('.skill-category__items');
+          for (let r = 0; r < rows.length; r++) {
+            rows[r].style.setProperty('--row-delay', (22 + r * 24) + 'ms');
           }
+        });
+      }
+
+      const triggerMs = new Array(cards.length).fill(T2);
+      triggerMs[0] = Math.round(P1_MS * 0.36); // ~94ms on 2-col, ~144ms on 1-col
+      const diagOf = cardMetrics.map((m) => m.rowIdx + m.colIdx);
+      const maxDiag = diagOf.reduce((mx, d) => (d > mx ? d : mx), 0);
+
+      if (isMultiCol && maxDiag > 0) {
+        // Accelerating diagonal wave synced directly with camera arrival across rows:
+        // 1 (~94ms) -> 2&3 (~425ms, +331ms) -> 4&5 (~685ms, +260ms) -> 6 (~875ms, +190ms)
+        const waveSpan = Math.min(780, (T2 - 220) - triggerMs[0]);
+        const diagTimes = new Array(maxDiag + 1).fill(triggerMs[0]);
+        for (let d = 1; d <= maxDiag; d++) {
+          const u = d / maxDiag;
+          const eased = 1 - Math.pow(1 - u, 1.42);
+          diagTimes[d] = Math.round(triggerMs[0] + waveSpan * eased);
         }
-        let closest = -1;
-        let minD = Infinity;
         for (let i = 0; i < cards.length; i++) {
-          const d = Math.abs(cardMetrics[i].center - cam.trackY);
-          if (d < minD) { minD = d; closest = i; }
+          triggerMs[i] = diagTimes[diagOf[i]];
         }
-        const nextFocus = (cam.tiltAmt > 0.25 && closest >= 0 && t >= triggerMs[closest]) ? closest : -1;
-        if (nextFocus !== prevFocus) {
-          focusEvents.push({ time: t, idx: nextFocus });
-          prevFocus = nextFocus;
+      } else {
+        for (let t = 0; t <= T4; t += 10) {
+          const cam = sampleCamera(t);
+          for (let i = 1; i < cards.length; i++) {
+            if (triggerMs[i] === T2 && t >= T1 && cam.trackY >= cardMetrics[i].center - 220) {
+              triggerMs[i] = t;
+            }
+          }
         }
       }
 
-      // Build deterministic sample timestamps (~50ms apart + exact phase boundaries)
+      const focusEvents = [];
+      let prevKey = '';
+      for (let t = 0; t <= T4; t += 10) {
+        const cam = sampleCamera(t);
+        let nextIndices = [];
+        if (cam.tiltAmt > 0.25) {
+          if (isMultiCol) {
+            // Highlight all cards on the currently active diagonal wave (1 -> 2&3 -> 4&5 -> 6)
+            let activeDiag = -1;
+            for (let i = 0; i < cards.length; i++) {
+              if (t >= triggerMs[i] && diagOf[i] > activeDiag) {
+                activeDiag = diagOf[i];
+              }
+            }
+            if (activeDiag >= 0) {
+              for (let i = 0; i < cards.length; i++) {
+                if (diagOf[i] === activeDiag) nextIndices.push(i);
+              }
+            }
+          } else {
+            let closest = -1;
+            let minD = Infinity;
+            for (let i = 0; i < cards.length; i++) {
+              const d = Math.abs(cardMetrics[i].center - cam.trackY);
+              if (d < minD) { minD = d; closest = i; }
+            }
+            if (closest >= 0 && t >= triggerMs[closest]) nextIndices = [closest];
+          }
+        }
+        const key = nextIndices.join(',');
+        if (key !== prevKey) {
+          focusEvents.push({ time: t, indices: nextIndices });
+          prevKey = key;
+        }
+      }
+
+      // Build deterministic sample timestamps (~50ms apart + exact phase & smooth ignition curves)
       const timeSet = new Set([0, T1, T2, T3, T4]);
+      for (let i = 0; i < triggerMs.length; i++) {
+        const tm = triggerMs[i];
+        timeSet.add(Math.max(0, Math.min(T4, tm)));
+        timeSet.add(Math.max(0, Math.min(T4, tm + 60)));
+        timeSet.add(Math.max(0, Math.min(T4, tm + 130)));
+        timeSet.add(Math.max(0, Math.min(T4, tm + 220)));
+        timeSet.add(Math.max(0, Math.min(T4, tm + 280)));
+      }
       const SAMPLES = 56;
       for (let k = 0; k <= SAMPLES; k++) {
         timeSet.add(Math.round((T4 * k) / SAMPLES));
@@ -584,7 +689,7 @@
         const cam = sampleCamera(t);
 
         for (let i = 0; i < cards.length; i++) {
-          const pose = evalCardPose(i, cam, t, triggerMs[i]);
+          const pose = evalCardPose(i, cam, t, triggerMs[i], isMultiCol);
           pose.offset = offset;
           cardFrames[i].push(pose);
         }
@@ -603,14 +708,20 @@
         floatHudFrames.push(hudPose);
       }
 
-      // Continuous GPU scaleX keyframes for the floating HUD progress bar
+      // Continuous GPU scaleX keyframes for the floating HUD progress bar (grouped by triggerMs)
       const barFrames = [{ offset: 0, transform: 'scaleX(0)' }];
+      const waveMap = new Map();
+      for (let i = 0; i < cards.length; i++) {
+        waveMap.set(triggerMs[i], (waveMap.get(triggerMs[i]) || 0) + cardChipCounts[i]);
+      }
+      const sortedWaveTimes = Array.from(waveMap.keys()).sort((a, b) => a - b);
       let accumChips = 0;
       let prevBarOff = 0.01;
       const totalChips = Math.max(1, allChips.length);
-      for (let i = 0; i < cards.length; i++) {
-        accumChips += cardChipCounts[i];
-        const off = Math.min(0.99, Math.max(prevBarOff, triggerMs[i] / T4));
+      for (let w = 0; w < sortedWaveTimes.length; w++) {
+        const wt = sortedWaveTimes[w];
+        accumChips += waveMap.get(wt);
+        const off = Math.min(0.99, Math.max(prevBarOff + 0.005, wt / T4));
         prevBarOff = off;
         barFrames.push({ offset: off, transform: `scaleX(${Math.min(1, accumChips / totalChips).toFixed(4)})` });
       }
@@ -677,12 +788,12 @@
           }, triggerMs[i]));
         }
 
-        // Schedule discrete focus-bezel opacity handoffs (6 total)
+        // Schedule discrete focus-bezel opacity handoffs
         for (let f = 0; f < focusEvents.length; f++) {
           const ev = focusEvents[f];
           timers.push(setTimeout(() => {
             if (cancelled || finished) return;
-            setFocusCard(ev.idx);
+            setFocusCards(ev.indices);
           }, ev.time));
         }
 

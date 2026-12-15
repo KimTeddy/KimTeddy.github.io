@@ -74,6 +74,189 @@
 
     document.body.appendChild(follower);
 
+    // SVG morph overlay for smooth Circle <-> PC Mouse Pointer transition near scrollbar
+    const morphWrap = document.createElement('div');
+    morphWrap.className = 'custom-cursor-morph';
+    morphWrap.setAttribute('aria-hidden', 'true');
+    morphWrap.innerHTML =
+      '<svg viewBox="-20 -20 44 44" width="44" height="44" overflow="visible">' +
+        '<path class="custom-cursor-morph__shape" d="" stroke-linejoin="round" stroke-linecap="round" />' +
+        '<circle class="custom-cursor-morph__dot" cx="0" cy="0" r="4" />' +
+      '</svg>';
+    document.body.appendChild(morphWrap);
+    const morphPathEl = morphWrap.querySelector('.custom-cursor-morph__shape');
+    const morphDotEl = morphWrap.querySelector('.custom-cursor-morph__dot');
+
+    // 9-segment matched cubic Bezier shapes (strictly clockwise, arcs <= 70 deg -> zero twist)
+    const ARROW_PTS = [
+      [0.0, 0.0],     // Tip (exact hotspot)
+      [6.4, 6.2],     // Right diagonal midpoint
+      [12.8, 12.4],   // Right wing corner
+      [7.5, 12.4],    // Inner-right notch
+      [10.2, 18.4],   // Stem bottom-right
+      [7.8, 19.5],    // Stem bottom-left
+      [5.1, 13.5],    // Inner-left notch
+      [0.0, 17.2],    // Left wing corner
+      [0.0, 8.6]      // Left vertical midpoint
+    ];
+    const CIRCLE_ANGLES_DEG = [-115, -45, 8, 30, 56, 74, 100, 136, 196];
+    const CIRCLE_RADIUS = 16;
+
+    const circleSegs = CIRCLE_ANGLES_DEG.map((deg, i) => {
+      const a0 = (deg * Math.PI) / 180;
+      const nextDeg = CIRCLE_ANGLES_DEG[(i + 1) % CIRCLE_ANGLES_DEG.length];
+      let a1 = (nextDeg * Math.PI) / 180;
+      if (a1 <= a0) a1 += Math.PI * 2;
+      const dTheta = a1 - a0;
+      const k = (4 / 3) * Math.tan(dTheta / 4) * CIRCLE_RADIUS;
+      const x0 = Math.cos(a0) * CIRCLE_RADIUS;
+      const y0 = Math.sin(a0) * CIRCLE_RADIUS;
+      const x1 = Math.cos(a1) * CIRCLE_RADIUS;
+      const y1 = Math.sin(a1) * CIRCLE_RADIUS;
+      return [
+        x0, y0,
+        x0 - Math.sin(a0) * k, y0 + Math.cos(a0) * k,
+        x1 + Math.sin(a1) * k, y1 - Math.cos(a1) * k,
+        x1, y1
+      ];
+    });
+
+    const arrowSegs = ARROW_PTS.map((pt, i) => {
+      const next = ARROW_PTS[(i + 1) % ARROW_PTS.length];
+      const dx = next[0] - pt[0];
+      const dy = next[1] - pt[1];
+      return [
+        pt[0], pt[1],
+        pt[0] + dx / 3, pt[1] + dy / 3,
+        pt[0] + (dx * 2) / 3, pt[1] + (dy * 2) / 3,
+        next[0], next[1]
+      ];
+    });
+
+    const SCROLLBAR_ENTER_PX = 36;
+    const SCROLLBAR_EXIT_PX = 50;
+    const MORPH_TO_NATIVE_MS = 220;
+    const MORPH_TO_CIRCLE_MS = 210;
+    const HANDOFF_FADE_MS = 85;
+
+    let morphMode = 'circle'; // 'circle' | 'to-native' | 'native' | 'to-circle'
+    let morphP = 0;           // 0 = circle, 1 = mouse arrow
+    let morphHandoff = 0;     // 0 = morph opaque, 1 = handed off to native OS cursor
+    let morphOffX = 0;
+    let morphOffY = 0;
+    let isNearScrollbar = false;
+    let pointerExitedToScrollbar = false;
+    let isBlackoutActive = false;
+
+    const isFinePointerDevice = () =>
+      Boolean(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+    const prefersReducedMotion = () =>
+      Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    function renderMorph(p, wrapOpacity) {
+      const t = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      const offScale = Math.max(0, 1 - p * 1.45);
+      const ox = morphOffX * offScale;
+      const oy = morphOffY * offScale;
+
+      const s0 = circleSegs[0];
+      const a0 = arrowSegs[0];
+      const sx = (s0[0] + ox) + (a0[0] - (s0[0] + ox)) * t;
+      const sy = (s0[1] + oy) + (a0[1] - (s0[1] + oy)) * t;
+      let d = `M${sx.toFixed(2)} ${sy.toFixed(2)}`;
+      for (let i = 0; i < circleSegs.length; i++) {
+        const cs = circleSegs[i];
+        const as = arrowSegs[i];
+        const c1x = (cs[2] + ox) + (as[2] - (cs[2] + ox)) * t;
+        const c1y = (cs[3] + oy) + (as[3] - (cs[3] + oy)) * t;
+        const c2x = (cs[4] + ox) + (as[4] - (cs[4] + ox)) * t;
+        const c2y = (cs[5] + oy) + (as[5] - (cs[5] + oy)) * t;
+        const ex = (cs[6] + ox) + (as[6] - (cs[6] + ox)) * t;
+        const ey = (cs[7] + oy) + (as[7] - (cs[7] + oy)) * t;
+        d += `C${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+      }
+      d += 'Z';
+      morphPathEl.setAttribute('d', d);
+
+      const isLight = document.body.classList.contains('light-mode');
+      const ar = 0;
+      const ag = isLight ? 184 : 229;
+      const ab = isLight ? 122 : 160;
+
+      // Fill: translucent accent mint circle -> crisp white OS pointer arrow
+      const fillR = Math.round(ar + (255 - ar) * t);
+      const fillG = Math.round(ag + (255 - ag) * t);
+      const fillB = Math.round(ab + (255 - ab) * t);
+      const fillA = (0.12 + (0.96 - 0.12) * t).toFixed(3);
+      morphPathEl.setAttribute('fill', `rgba(${fillR},${fillG},${fillB},${fillA})`);
+
+      // Stroke: subtle accent ring -> crisp dark pointer outline (high contrast on both dark & light themes)
+      const strR = Math.round(ar + (17 - ar) * t);
+      const strG = Math.round(ag + (17 - ag) * t);
+      const strB = Math.round(ab + (24 - ab) * t);
+      const strA = (0.45 + (0.92 - 0.45) * t).toFixed(3);
+      morphPathEl.setAttribute('stroke', `rgba(${strR},${strG},${strB},${strA})`);
+      morphPathEl.setAttribute('stroke-width', (1.2 + 0.35 * t).toFixed(2));
+
+      // Center dot condenses into the emerging arrow tip
+      const dotT = Math.max(0, 1 - p / 0.55);
+      morphDotEl.setAttribute('r', (4 * dotT).toFixed(2));
+      morphDotEl.setAttribute('fill', `rgb(${ar},${ag},${ab})`);
+      morphDotEl.setAttribute('opacity', dotT.toFixed(3));
+
+      morphWrap.style.transform = `translate3d(${mouseX - 20}px, ${mouseY - 20}px, 0)`;
+      morphWrap.style.opacity = String(wrapOpacity);
+    }
+
+    function enterNativeCursor(immediate) {
+      if (immediate || prefersReducedMotion()) {
+        morphMode = 'native';
+        morphP = 1;
+        morphHandoff = 1;
+        cursor.classList.add('is-morph-hidden');
+        follower.classList.add('is-morph-hidden');
+        morphWrap.style.opacity = '0';
+        document.documentElement.classList.add('cursor-native');
+        return;
+      }
+      if (morphMode === 'to-native' || morphMode === 'native') return;
+      if (morphMode === 'circle') {
+        morphOffX = Math.max(-28, Math.min(28, followerX - mouseX));
+        morphOffY = Math.max(-28, Math.min(28, followerY - mouseY));
+        cursor.classList.add('is-morph-hidden');
+        follower.classList.add('is-morph-hidden');
+      }
+      morphMode = 'to-native';
+      morphHandoff = 0;
+      renderMorph(morphP, 1);
+      startFollowerLoop();
+    }
+
+    function exitNativeCursor(immediate) {
+      document.documentElement.classList.remove('cursor-native');
+      if (immediate || prefersReducedMotion()) {
+        morphMode = 'circle';
+        morphP = 0;
+        morphHandoff = 0;
+        morphWrap.style.opacity = '0';
+        cursor.classList.remove('is-morph-hidden');
+        follower.classList.remove('is-morph-hidden');
+        return;
+      }
+      if (morphMode === 'to-circle' || morphMode === 'circle') return;
+      morphOffX = 0;
+      morphOffY = 0;
+      if (morphMode === 'native') {
+        morphP = 1;
+        morphHandoff = 0;
+      }
+      morphMode = 'to-circle';
+      cursor.classList.add('is-morph-hidden');
+      follower.classList.add('is-morph-hidden');
+      renderMorph(morphP, 1);
+      startFollowerLoop();
+    }
+
     let mouseX = 0, mouseY = 0;
     let lastMouseX = 0, lastMouseY = 0;
     let mouseVelX = 0, mouseVelY = 0;
@@ -100,6 +283,8 @@
     function showTouchCursor(clientX, clientY, autoFade) {
       lastTouchTime = performance.now();
       if (touchFadeTimer) { clearTimeout(touchFadeTimer); touchFadeTimer = null; }
+      isNearScrollbar = false;
+      exitNativeCursor(true);
       mouseX = clientX;
       mouseY = clientY;
       isFalling = false;
@@ -217,8 +402,42 @@
         cursor.style.transform = `translate3d(${finalX}px, ${finalY}px, 0) translate(-50%, -50%)`;
       }
 
-      // Pause loop when cursor has settled and is not falling (zero idle rAF wakeups on mobile)
-      const isSettled = !isFalling &&
+      // Advance Circle <-> Mouse Pointer morph animation
+      if (morphMode === 'to-native') {
+        if (morphP < 1) {
+          morphP = Math.min(1, morphP + dtMs / MORPH_TO_NATIVE_MS);
+          renderMorph(morphP, 1);
+          if (morphP >= 1) {
+            document.documentElement.classList.add('cursor-native');
+          }
+        } else {
+          morphHandoff = Math.min(1, morphHandoff + dtMs / HANDOFF_FADE_MS);
+          renderMorph(1, Math.max(0, 1 - morphHandoff));
+          if (morphHandoff >= 1) {
+            morphMode = 'native';
+            morphWrap.style.opacity = '0';
+          }
+        }
+      } else if (morphMode === 'to-circle') {
+        morphP = Math.max(0, morphP - dtMs / MORPH_TO_CIRCLE_MS);
+        renderMorph(morphP, 1);
+        if (morphP <= 0) {
+          morphMode = 'circle';
+          morphWrap.style.opacity = '0';
+          followerX = mouseX;
+          followerY = mouseY;
+          cursor.classList.remove('is-morph-hidden');
+          follower.classList.remove('is-morph-hidden');
+          cursor.style.opacity = '1';
+          follower.style.opacity = '1';
+          cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+          follower.style.transform = `translate3d(${followerX}px, ${followerY}px, 0) translate(-50%, -50%)`;
+        }
+      }
+
+      // Pause loop when cursor has settled and is not falling or morphing (zero idle rAF wakeups on mobile)
+      const isMorphing = morphMode === 'to-native' || morphMode === 'to-circle';
+      const isSettled = !isFalling && !isMorphing &&
         Math.abs(mouseX - followerX) < 0.25 &&
         Math.abs(mouseY - followerY) < 0.25;
       if (!isSettled) {
@@ -226,17 +445,31 @@
       }
     }
 
-    function updateScrollbarProximity(clientX) {
+    function updateScrollbarProximity(clientX, immediate) {
       const clientW = document.documentElement.clientWidth;
       const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
-      const nearRightEdge = hasVerticalScrollbar && clientX >= clientW - 28;
-      document.documentElement.classList.toggle('scrollbar-active', nearRightEdge);
+      const canUseNative = isFinePointerDevice() && !isBlackoutActive && hasVerticalScrollbar;
+      const threshold = isNearScrollbar ? SCROLLBAR_EXIT_PX : SCROLLBAR_ENTER_PX;
+      const nextNear = canUseNative && clientX >= clientW - threshold;
+
+      document.documentElement.classList.toggle('scrollbar-active', hasVerticalScrollbar && clientX >= clientW - SCROLLBAR_ENTER_PX);
+
+      if (nextNear !== isNearScrollbar) {
+        isNearScrollbar = nextNear;
+        if (isNearScrollbar) {
+          enterNativeCursor(Boolean(immediate));
+        } else {
+          exitNativeCursor(Boolean(immediate));
+        }
+      }
     }
 
     let touchTapState = null;
 
     function hideTouchCursorImmediate() {
       if (touchFadeTimer) { clearTimeout(touchFadeTimer); touchFadeTimer = null; }
+      isNearScrollbar = false;
+      exitNativeCursor(true);
       cursor.classList.remove('is-touch-fading');
       follower.classList.remove('is-touch-fading');
       cursor.style.opacity = '0';
@@ -327,42 +560,107 @@
       isFalling = false;
       velX = 0; velY = 0;
 
-      updateScrollbarProximity(e.clientX);
-
+      pointerExitedToScrollbar = false;
+      const wasFirstMove = firstMove;
       if (firstMove) {
         followerX = mouseX;
         followerY = mouseY;
         firstMove = false;
       }
-      follower.style.opacity = '1';
-      cursor.style.opacity = '1';
-      cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+
+      updateScrollbarProximity(e.clientX, wasFirstMove);
+
+      if (morphMode === 'circle') {
+        follower.style.opacity = '1';
+        cursor.style.opacity = '1';
+        cursor.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+      } else if (morphMode === 'to-native' || morphMode === 'to-circle') {
+        morphWrap.style.transform = `translate3d(${mouseX - 20}px, ${mouseY - 20}px, 0)`;
+      }
       startFollowerLoop();
     });
+
+    function launchBouncyBall(vx, vy) {
+      const wasHidden = isNearScrollbar || morphMode !== 'circle';
+      pointerExitedToScrollbar = false;
+      isNearScrollbar = false;
+      document.documentElement.classList.remove('scrollbar-active');
+      if (wasHidden) {
+        exitNativeCursor(true);
+        const radius = 16;
+        const viewportW = document.documentElement.clientWidth;
+        followerX = Math.max(radius, Math.min(viewportW - radius, mouseX));
+        followerY = Math.max(radius, Math.min(window.innerHeight - radius, mouseY));
+        cursor.style.opacity = '1';
+        follower.style.opacity = '1';
+        cursor.style.transform = `translate3d(${followerX}px, ${followerY}px, 0) translate(-50%, -50%)`;
+        follower.style.transform = `translate3d(${followerX}px, ${followerY}px, 0) translate(-50%, -50%)`;
+      }
+      isFalling = true;
+      // Inherit velocity from mouse movement (Inertia)
+      velX = vx;
+      velY = vy;
+      startFollowerLoop();
+    }
 
     document.addEventListener('mouseleave', (e) => {
       const clientW = document.documentElement.clientWidth;
+      const scrollbarW = window.innerWidth - clientW;
       const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
-      const exitedToScrollbar = hasVerticalScrollbar && e.clientX >= clientW - 2 && e.clientY >= 0 && e.clientY <= window.innerHeight;
-      document.documentElement.classList.toggle('scrollbar-active', exitedToScrollbar);
+      // Only suppress bouncy ball when pointer rests strictly inside the native scrollbar strip;
+      // any exit completely outside the viewport (top/left/bottom or past the scrollbar on the right) launches the bouncy ball.
+      const exitedOntoScrollbarOnly =
+        hasVerticalScrollbar &&
+        scrollbarW > 0 &&
+        e.clientX >= clientW - 1 &&
+        e.clientX < window.innerWidth - 1 &&
+        e.clientY > 1 &&
+        e.clientY < window.innerHeight - 1;
 
-      isFalling = true;
-      // Inherit velocity from mouse movement (Inertia)
-      velX = mouseVelX;
-      velY = mouseVelY;
-      startFollowerLoop();
+      if (exitedOntoScrollbarOnly && isFinePointerDevice() && !isBlackoutActive) {
+        pointerExitedToScrollbar = true;
+        isNearScrollbar = true;
+        document.documentElement.classList.add('scrollbar-active');
+        enterNativeCursor(true);
+        return;
+      }
+
+      launchBouncyBall(mouseVelX, mouseVelY);
     });
 
     document.addEventListener('mouseenter', (e) => {
+      pointerExitedToScrollbar = false;
       isFalling = false;
       mouseX = e.clientX;
       mouseY = e.clientY;
-      updateScrollbarProximity(e.clientX);
+      const wasFirstMove = firstMove;
+      if (firstMove) {
+        followerX = mouseX;
+        followerY = mouseY;
+        firstMove = false;
+      }
+      updateScrollbarProximity(e.clientX, wasFirstMove);
+      if (morphMode === 'circle') {
+        follower.style.opacity = '1';
+        cursor.style.opacity = '1';
+      }
       startFollowerLoop();
+    });
+
+    window.addEventListener('resize', () => {
+      if (isNearScrollbar && document.documentElement.scrollHeight <= window.innerHeight + 1) {
+        pointerExitedToScrollbar = false;
+        isNearScrollbar = false;
+        document.documentElement.classList.remove('scrollbar-active');
+        exitNativeCursor(false);
+      }
     });
 
     window.addEventListener('blur', () => {
       document.documentElement.classList.remove('scrollbar-active');
+      if (pointerExitedToScrollbar && !isFalling && !isBlackoutActive) {
+        launchBouncyBall(mouseVelX, mouseVelY);
+      }
     });
 
     // Hover states (Event Delegation for improved reliability across all pages)
@@ -409,8 +707,6 @@
     });
 
     // Long-press (2s+) overvoltage & circuit breaker Easter egg on theme toggle
-    let isBlackoutActive = false;
-
     function playBreakerSfx(type) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;

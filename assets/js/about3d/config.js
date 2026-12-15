@@ -31,7 +31,7 @@
     { id: 'server', name: 'Home Assistant', desc: '거실: 라즈베리파이 로컬 허브. 모든 데이터를 수집하고 제어합니다.', pos: [-3, 1.5, 2], color: '0x00e5a0', size: 1.5, type: 'box', link: 'https://blog.naver.com/teddy_02/222645735354' },
     { id: 'nest_mini_living', name: '구글 네스트 미니', desc: '거실: AI 스피커로 음악을 감상하거나 조명을 제어합니다.', pos: [0.0, 0.55, 1.70], color: '0x888888', size: 0.7, type: 'nest_hub', link: 'https://blog.naver.com/teddy_02/222836154229' },
     { id: 'sensor2', name: '모션 센서', desc: '거실: PIR 센서로 움직임을 감지하여 첫 입장 시 조명으로 반겨줍니다.', pos: [-6.2, 1.5, -0.4], color: '0x44aaff', size: 0.8, type: 'sphere' },
-    { id: 'plug', name: '스마트 플러그', desc: '주방: 전력량 측정 기능이 포함된 플러그.', pos: [-6.0, 1.2, -5.0], color: '0xff4444', size: 0.9, type: 'box', link: 'https://blog.naver.com/teddy_02/224187351377' },
+    { id: 'plug', name: '스마트 플러그', desc: '안방: 무드등에 연결된 전력량 측정 스마트 플러그.', pos: [5.90, 0.67, 1.32], color: '0xff4444', size: 0.9, type: 'box', link: 'https://blog.naver.com/teddy_02/224187351377' },
     { id: 'robot_vacuum', name: '로보락 S8MaxV Ultra', desc: '거실: 정해진 스케줄에 따라 청소합니다. 모든 상태는 Home Assistant와 공유됩니다.', pos: [-7.8, 0.1, 1.0], color: '0x222222', size: 0.8, type: 'cylinder_flat', link: 'https://blog.naver.com/teddy_02/222747745523' },
     { id: 'light_kitchen', name: '주방 식탁등', desc: '주방: ESP8266과 릴레이를 사용해 개조한 LED 조명입니다.', pos: [0.2, 3.0, -4.5], rot: [0, 1.57, 0], color: '0xddeeff', size: 1.0, type: 'ceiling_line', link: 'https://blog.naver.com/teddy_02/223019076020' },
     { id: 'light_kitchen_main', name: '주방 메인 천장등', desc: '주방: ESP8266과 릴레이를 사용해 개조한 LED 조명입니다.', pos: [-5.0, 3.0, -6.0], color: '0xddeeff', size: 1.0, type: 'ceiling_pill', link: 'https://blog.naver.com/teddy_02/222836536452' },

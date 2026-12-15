@@ -1054,6 +1054,7 @@
     const pad = 0.08;
     if (n.id === 'server') return [0.39 + pad, 0.28 + pad, 0.39 + pad];
     if (n.id === 'sensor2') return [0.22 + pad, 0.22 + pad, 0.22 + pad];
+    if (n.id === 'plug') return [0.14 + pad, 0.14 + pad, 0.15];
     if (n.type === 'cylinder_flat') return [0.26 + pad, 0.14 + pad, 0.26 + pad];
     if (n.type === 'strip') return [n.width * 0.5 + pad, 0.09 + pad, 0.10 + pad];
     if (n.type === 'strip_z') return [0.10 + pad, 0.09 + pad, n.width * 0.5 + pad];

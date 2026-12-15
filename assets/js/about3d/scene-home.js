@@ -190,11 +190,32 @@
       // 2 Plump white pillows
       box(6.75 * S, yFloor + 0.35, bedZ - 0.72 * S, 0, 0, 0.08, 0.38, 0.11, 0.56, 0.94, 0.94, 0.96, 0, 4);
       box(6.75 * S, yFloor + 0.35, bedZ + 0.72 * S, 0, 0, 0.08, 0.38, 0.11, 0.56, 0.94, 0.94, 0.96, 0, 4);
-      // Nightstand + warm bedside lamp
+      // Nightstand + warm bedside lamp (powered via the bedroom smart plug)
+      const plugNode = homeNodes.find((n) => n.id === 'plug');
+      const lampOn = !plugNode || plugNode.active;
+      const lampGlow = plugNode ? plugNode.glow : 0;
       const nsX = 7.05 * S, nsZ = 2.65 * S;
       box(nsX, yFloor + 0.18, nsZ, 0, 0, 0, 0.36, 0.34, 0.36, 0.32, 0.23, 0.16, 0, 5);
       cyl(nsX, yFloor + 0.40, nsZ, 0.09, 0.10, 0.09, 0.68, 0.72, 0.78, 0, 1);
-      cyl(nsX, yFloor + 0.50, nsZ, 0.20, 0.14, 0.20, 1.0, 0.86, 0.64, 0.42, 0);
+      cyl(nsX, yFloor + 0.50, nsZ, 0.20, 0.14, 0.20,
+        lampOn ? 1.0 : 0.72, lampOn ? 0.86 : 0.68, lampOn ? 0.64 : 0.62,
+        lampOn ? (0.42 + lampGlow * 0.28) : 0.0, 0);
+
+      // Master Bedroom 2-gang wall AC outlet on North wall next to nightstand (right socket hosts smart plug)
+      const outX = 5.90 * S, outY = yFloor + 0.67 * S, outWallZ = 1.0 * S + hIn;
+      const plateX = outX - 0.08;
+      box(plateX, outY, outWallZ + 0.006, 0, 0, 0, 0.36, 0.22, 0.012, 0.72, 0.75, 0.80, 0, 1); // Subtle metallic outer trim
+      box(plateX, outY, outWallZ + 0.014, 0, 0, 0, 0.34, 0.20, 0.028, 0.95, 0.96, 0.98, 0, 4); // Matte white 2-gang faceplate
+      // Left spare Korean recessed AC socket (clearly identifies the wall outlet)
+      const sockLX = outX - 0.162;
+      box(sockLX, outY, outWallZ + 0.022, 0, 0, 0, 0.112, 0.112, 0.018, 0.22, 0.25, 0.30, 0, 0); // Recessed well
+      box(sockLX, outY, outWallZ + 0.028, 0, 0, 0, 0.092, 0.092, 0.010, 0.82, 0.84, 0.88, 0, 4); // Inner socket face
+      box(sockLX - 0.022, outY, outWallZ + 0.031, 0, 0, 0, 0.018, 0.018, 0.012, 0.05, 0.06, 0.08, 0, 0); // Pin hole L
+      box(sockLX + 0.022, outY, outWallZ + 0.031, 0, 0, 0, 0.018, 0.018, 0.012, 0.05, 0.06, 0.08, 0, 0); // Pin hole R
+      box(sockLX, outY + 0.044, outWallZ + 0.030, 0, 0, 0, 0.016, 0.014, 0.014, 0.76, 0.72, 0.56, 0, 1); // Ground clip top
+      box(sockLX, outY - 0.044, outWallZ + 0.030, 0, 0, 0, 0.016, 0.014, 0.014, 0.76, 0.72, 0.56, 0, 1); // Ground clip bot
+      // Right socket recess (occupied by the smart plug)
+      box(outX, outY, outWallZ + 0.022, 0, 0, 0, 0.112, 0.112, 0.018, 0.22, 0.25, 0.30, 0, 0);
 
       // Display Cabinet with Interactive Hinged Double Doors (triggered by hovering or selecting door_sensor!)
       const isDoorHov = Boolean(
@@ -306,15 +327,15 @@
         n.lift += n.vel * dt;
         n.glow = Math.max(isH ? 1.0 : (isSel ? 0.65 : 0), n.glow - dt * 2.0);
 
-        const isGrounded = n.id === 'robot_vacuum' || n.id === 'nest_mini_living';
+        const isGrounded = n.id === 'robot_vacuum' || n.id === 'nest_mini_living' || n.id === 'plug';
         const layerOff = n.isCeiling ? yCeilOff : (isGrounded ? 0 : yMidOff);
         const bob = (n.isCeiling || isGrounded) ? 0 : Math.sin(t * 2.2 + n.idx * 0.7) * 0.04;
         const tvClearLift = n.id === 'server'
           ? tvTour.mix * 3.4
           : (n.id === 'nest_mini_living' ? (0.034 - n.by) * tvTour.mix : 0);
         n.wx = n.bx;
-        n.wy = (n.id === 'robot_vacuum' ? yFloor + 0.004 : yFloor + n.by) + layerOff + n.lift + bob + tvClearLift;
-        n.wz = n.bz;
+        n.wy = (n.id === 'robot_vacuum' ? yFloor + 0.004 : yFloor + n.by) + layerOff + (n.id === 'plug' ? 0 : n.lift) + bob + tvClearLift;
+        n.wz = n.bz + (n.id === 'plug' ? n.lift * 0.14 : 0);
 
         const emBase = n.active ? (0.45 + n.glow * 0.95) : 0.03;
         if (n.isCeiling) {
@@ -462,14 +483,56 @@
           cyl(n.wx, n.wy + 0.06, n.wz, 0.27, 0.20, 0.27, 0.72, 0.77, 0.84, 0.05, 1);
           box(n.wx + Math.cos(n.spin) * 0.075, n.wy + 0.165, n.wz + Math.sin(n.spin) * 0.075, 0, -n.spin, 0, 0.06, 0.02, 0.024, n.rgb[0], n.rgb[1], n.rgb[2], emBase, 0);
         } else if (n.id === 'plug') {
-          // Smart Energy-Metering Plug — matte white socket housing + recessed AC outlet + glowing power ring
-          box(n.wx, n.wy, n.wz, 0, 0, 0, 0.28, 0.26, 0.22, 0.92, 0.94, 0.97, 0.03, 4);
-          box(n.wx, n.wy, n.wz + 0.105, 0, 0, 0, 0.18, 0.16, 0.03, 0.16, 0.19, 0.24, 0, 0);
-          // 2 AC socket pin holes + metallic ground clip
-          box(n.wx - 0.042, n.wy, n.wz + 0.122, 0, 0, 0, 0.025, 0.025, 0.015, 0.05, 0.06, 0.08, 0, 0);
-          box(n.wx + 0.042, n.wy, n.wz + 0.122, 0, 0, 0, 0.025, 0.025, 0.015, 0.05, 0.06, 0.08, 0, 0);
-          // Top status power LED bar (warm red/amber energy metering indicator)
-          box(n.wx, n.wy + 0.135, n.wz, 0, 0, 0, 0.14, 0.026, 0.05, n.rgb[0], n.rgb[1], n.rgb[2], emBase + 0.25, 0);
+          // Smart Energy-Metering Plug seated in bedroom wall outlet + connected mood-lamp AC plug & power cord
+          // Rear metallic AC prongs (seated into wall outlet; subtly visible when hovered)
+          box(n.wx - 0.022, n.wy, n.wz - 0.082, 0, 0, 0, 0.014, 0.014, 0.052, 0.78, 0.82, 0.87, 0, 1);
+          box(n.wx + 0.022, n.wy, n.wz - 0.082, 0, 0, 0, 0.014, 0.014, 0.052, 0.78, 0.82, 0.87, 0, 1);
+          // Matte white smart plug housing + recessed front socket face
+          box(n.wx, n.wy, n.wz, 0, 0, 0, 0.175, 0.175, 0.135, 0.93, 0.95, 0.98, 0.03, 4);
+          box(n.wx, n.wy, n.wz + 0.066, 0, 0, 0, 0.115, 0.115, 0.018, 0.16, 0.19, 0.24, 0, 0);
+          // Top & front-top glowing energy-metering status LEDs
+          box(n.wx, n.wy + 0.092, n.wz + 0.015, 0, 0, 0, 0.095, 0.022, 0.036, n.rgb[0], n.rgb[1], n.rgb[2], emBase + 0.35, 0);
+          box(n.wx, n.wy + 0.068, n.wz + 0.070, 0, 0, 0, 0.028, 0.022, 0.014, n.rgb[0], n.rgb[1], n.rgb[2], emBase + 0.35, 0);
+
+          // Bedside Mood Lamp AC Plug inserted into the front of the smart plug
+          box(n.wx, n.wy, n.wz + 0.064, 0, 0, 0, 0.098, 0.098, 0.014, 0.34, 0.38, 0.44, 0, 1); // Plug collar ring
+          box(n.wx, n.wy, n.wz + 0.090, 0, 0, 0, 0.090, 0.090, 0.060, 0.14, 0.16, 0.20, 0, 0); // Molded dark AC plug head
+          box(n.wx, n.wy - 0.048, n.wz + 0.106, 0, 0, 0, 0.042, 0.056, 0.042, 0.12, 0.14, 0.18, 0, 0); // Downward strain-relief boot
+
+          // Smooth curved dark power cord running from the lamp plug → floor → nightstand side → bedside mood lamp base
+          const cordPts = [
+            [n.wx,         n.wy - 0.068,   n.wz + 0.106],
+            [n.wx + 0.018, yFloor + 0.140, n.wz + 0.114],
+            [n.wx + 0.058, yFloor + 0.062, n.wz + 0.128],
+            [n.wx + 0.118, yFloor + 0.020, 0.720],
+            [2.675,        yFloor + 0.014, 0.795],
+            [2.735,        yFloor + 0.014, 0.895],
+            [2.756,        yFloor + 0.032, 0.990],
+            [2.756,        yFloor + 0.135, 1.028],
+            [2.756,        yFloor + 0.265, 1.055],
+            [2.760,        yFloor + 0.360, 1.074],
+            [2.808,        yFloor + 0.366, 1.088],
+            [2.875,        yFloor + 0.366, 1.102],
+            [nsX - 0.036,  yFloor + 0.366, nsZ]
+          ];
+          const cordT = 0.022;
+          for (let ci = 0; ci < cordPts.length - 1; ci++) {
+            const p0 = cordPts[ci], p1 = cordPts[ci + 1];
+            const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+            const len = Math.hypot(dx, dy, dz);
+            if (len < 0.001) continue;
+            const horiz = Math.hypot(dx, dz);
+            const ry = Math.atan2(dx, dz);
+            const rx = -Math.atan2(dy, horiz);
+            box(
+              (p0[0] + p1[0]) * 0.5,
+              (p0[1] + p1[1]) * 0.5,
+              (p0[2] + p1[2]) * 0.5,
+              rx, ry, 0,
+              cordT, cordT, len + cordT * 0.55,
+              0.12, 0.14, 0.18, 0, 0
+            );
+          }
         } else if (n.id === 'door_sensor') {
           // Magnetic Reed Door Sensor — 2-piece white sensor + magnet bar
           box(n.wx, n.wy, n.wz, 0, 0, 0, 0.10, 0.24, 0.12, 0.93, 0.95, 0.98, 0.03, 4);

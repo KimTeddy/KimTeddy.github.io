@@ -369,17 +369,22 @@
           dome(n.wx + Math.sin(st.pirYaw) * 0.11, n.wy + 0.01, n.wz + Math.cos(st.pirYaw) * 0.11, 0.18, 0.11, 0.18, 0.78, 0.94, 1.0, 0.55 + n.glow * 0.75, 0);
           box(n.wx + Math.sin(st.pirYaw) * 0.14, n.wy + 0.12, n.wz + Math.cos(st.pirYaw) * 0.14, st.pirPitch, st.pirYaw, 0, 0.04, 0.025, 0.03, 0.15, 0.82, 1.0, 0.9 + n.glow * 0.6, 0);
         } else if (n.type === 'cylinder_flat') {
-          // Roborock S8MaxV Ultra — grounded on floor, following realistic living-room zig-zag cleaning path
-          const pA = VAC_PATH[vacState.seg];
-          const pB = VAC_PATH[(vacState.seg + 1) % VAC_PATH.length];
-          const segDx = (pB[0] - pA[0]) * HOME_SCALE;
-          const segDz = (pB[1] - pA[1]) * HOME_SCALE;
-          const segLen = Math.hypot(segDx, segDz) || 1;
+          // Roborock S8MaxV Ultra — grounded on floor, outer perimeter lap + wood-grain X-axis ㄹ-shape fill
           const vacSpeed = (isH || isSel) ? 0 : 0.52;
           vacState.dist += dt * vacSpeed;
-          if (vacState.dist >= segLen) {
+          let pA = VAC_PATH[vacState.seg];
+          let pB = VAC_PATH[(vacState.seg + 1) % VAC_PATH.length];
+          let segDx = (pB[0] - pA[0]) * HOME_SCALE;
+          let segDz = (pB[1] - pA[1]) * HOME_SCALE;
+          let segLen = Math.hypot(segDx, segDz) || 1;
+          while (vacState.dist >= segLen) {
             vacState.dist -= segLen;
             vacState.seg = (vacState.seg + 1) % VAC_PATH.length;
+            pA = VAC_PATH[vacState.seg];
+            pB = VAC_PATH[(vacState.seg + 1) % VAC_PATH.length];
+            segDx = (pB[0] - pA[0]) * HOME_SCALE;
+            segDz = (pB[1] - pA[1]) * HOME_SCALE;
+            segLen = Math.hypot(segDx, segDz) || 1;
           }
           const frac = Math.min(1, vacState.dist / segLen);
           n.wx = pA[0] * HOME_SCALE + segDx * frac;

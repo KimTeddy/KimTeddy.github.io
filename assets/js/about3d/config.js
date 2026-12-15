@@ -58,10 +58,34 @@
     { name: '안방', col: [0.34, 0.68, 0.96], x: 4.55, z: 4.5, w: 6.9, d: 7 }
   ];
 
-  // Real Roborock S8MaxV Ultra living-room boustrophedon (zig-zag) cleaning path (in room coords)
+  // Real Roborock S8MaxV Ultra living-room cleaning path (in room coords):
+  // 1) Outer perimeter lap around the living room, then 2) interior boustrophedon (ㄹ-shape)
+  // along the oak wood floor grain direction (X-axis). Mirrored Cycle A (CCW + N→S) and
+  // Cycle B (CW + S→N) connect with exact 90° turns and zero 180° reversals or backtracking.
   const VAC_PATH = [
-    [-6.9, 1.0], [-6.9, 6.6], [-5.2, 6.6], [-5.2, -0.8],
-    [-1.4, -0.8], [-1.4, 6.6], [-3.5, 6.6], [-3.5, 4.3], [-6.9, 4.3]
+    // --- Cycle A: Outer perimeter (CCW: West → South → East → North) ---
+    [-6.45, -1.25], [-6.45, 6.45], [-1.20, 6.45], [-1.20, -1.25], [-5.40, -1.25],
+    // --- Cycle A: Interior ㄹ-shape along wood plank grain (X-axis, North → South) ---
+    [-5.40, -0.15], [-2.25, -0.15],
+    [-2.25, 0.95],  [-5.40, 0.95],
+    [-5.40, 2.05],  [-2.25, 2.05],
+    [-2.25, 3.15],  [-5.40, 3.15],
+    [-5.40, 4.25],  [-2.25, 4.25],
+    [-2.25, 5.35],  [-5.40, 5.35],
+    // Exit to SW corner for Cycle B (two 90° turns)
+    [-5.40, 6.45],
+
+    // --- Cycle B: Outer perimeter (CW: West → North → East → South) ---
+    [-6.45, 6.45], [-6.45, -1.25], [-1.20, -1.25], [-1.20, 6.45], [-5.40, 6.45],
+    // --- Cycle B: Interior ㄹ-shape along wood plank grain (X-axis, South → North) ---
+    [-5.40, 5.35],  [-2.25, 5.35],
+    [-2.25, 4.25],  [-5.40, 4.25],
+    [-5.40, 3.15],  [-2.25, 3.15],
+    [-2.25, 2.05],  [-5.40, 2.05],
+    [-5.40, 0.95],  [-2.25, 0.95],
+    [-2.25, -0.15], [-5.40, -0.15],
+    // Exit to NW corner for Cycle A (two 90° turns)
+    [-5.40, -1.25]
   ];
 
   Object.assign(A3D, {

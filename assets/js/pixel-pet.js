@@ -1403,7 +1403,8 @@ class PixelPet extends PhysicsObject {
     }
 
     decideAction() {
-        setInterval(() => {
+        const step = () => {
+            if (document.hidden) return;
             if (!this.isGrounded || this.isHanging || this.isHangingSubtitle || this.isRidingBall || this.isChasingBall || this.isWasdActive || this.isTiltActive) return;
 
             const chance = Math.random();
@@ -1449,7 +1450,25 @@ class PixelPet extends PhysicsObject {
                 // Default: Just walk around on the current platform
                 this.vx = (Math.random() - 0.5) * 4;
             }
-        }, 1500);
+        };
+
+        const start = () => {
+            if (this._decideActionTimer || document.hidden) return;
+            this._decideActionTimer = setInterval(step, 1500);
+        };
+
+        const stop = () => {
+            if (!this._decideActionTimer) return;
+            clearInterval(this._decideActionTimer);
+            this._decideActionTimer = null;
+        };
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stop();
+            else start();
+        });
+
+        start();
     }
 
     jumpTowards(targetX) {

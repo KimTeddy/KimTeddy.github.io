@@ -389,7 +389,6 @@
     placeActor(startX, getFloorY(), 1, 1);
 
     actor.classList.add('is-visible', 'is-clickable');
-    actor.setAttribute('aria-hidden', 'false');
 
     let bubbleShown = false;
     let lastSparkleT = 0;

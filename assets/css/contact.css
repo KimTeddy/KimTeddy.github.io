@@ -69,6 +69,24 @@ body.light-mode .contact-hero__desc {
   color: rgba(0,0,0,0.6);
 }
 
+/* Accessible non-JS / WebGL-failure fallback layout for contact cards */
+#hud-elements {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 780px;
+  margin: 0 auto;
+  padding: max(38vh, 270px) var(--space-6) var(--space-12);
+}
+#hud-elements .contact-card {
+  position: relative;
+  opacity: 1;
+}
+
 /* CSS3D Container styling */
 .contact-card {
   display: flex; align-items: center; gap: var(--space-4);

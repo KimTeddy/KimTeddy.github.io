@@ -64,8 +64,9 @@
 
       <!-- WebGL Canvas will be injected here by Three.js -->
       
-      <!-- The HTML HUD Cards (CSS2DObjects will attach these to 3D coords) -->
-      <div id="hud-elements" style="display: none;">
+      <!-- The HTML HUD Cards (accessible fallback grid; CSS3DObjects mount these to 3D coords when JS/WebGL loads) -->
+      <noscript><style>#contact-loading{display:none!important;}</style></noscript>
+      <div id="hud-elements">
         <a href="https://github.com/KimTeddy" target="_blank" rel="noopener noreferrer" class="contact-card" id="card-github">
           <img src="assets/images/logos/github-mark-white.svg" alt="GitHub" class="contact-card__icon invert-light">
           <div>

@@ -357,6 +357,7 @@
     state = 'exiting';
     clearIdleWave();
     actor.classList.remove('is-interactive');
+    if (document.activeElement === actor) actor.blur();
     actor.setAttribute('aria-hidden', 'true');
     actor.tabIndex = -1;
     bubble.classList.remove('is-shown');
@@ -401,6 +402,7 @@
     state = 'acting';
     clearIdleWave();
     actor.classList.remove('is-interactive');
+    if (document.activeElement === actor) actor.blur();
     actor.setAttribute('aria-hidden', 'true');
     actor.tabIndex = -1;
 

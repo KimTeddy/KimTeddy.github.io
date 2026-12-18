@@ -146,8 +146,8 @@ projects:
         links:
           github: "https://github.com/KimTeddy/2019_LineTracer_byTeddyKim"
 
-      - title: "BallancingBot"
-        description: "STM32F103RBT6을 사용한 IAR 프로그래밍, 만능기판 회로 납땜, SOLIDWORKS 차체 설계를 통한 <BallancingBot> 로봇 SW, HW 종합 설계"
+      - title: "BalancingBot"
+        description: "STM32F103RBT6을 사용한 IAR 프로그래밍, 만능기판 회로 납땜, SOLIDWORKS 차체 설계를 통한 <BalancingBot> 로봇 SW, HW 종합 설계"
         team: "KimTeddy"
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2019/ballancing.jpg"

@@ -24,6 +24,7 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
 
   <!-- Artistic Background Elements -->
   <div class="noise-overlay"></div>
@@ -39,8 +40,8 @@
         <a href="../contact.html" class="nav__link">Contact</a>
       </div>
       <div class="nav__actions">
-        <button class="theme-toggle" aria-label="Toggle theme">☀️</button>
-        <div class="nav__burger"><span></span><span></span><span></span></div>
+        <button type="button" class="theme-toggle" aria-label="Toggle theme">☀️</button>
+        <button type="button" class="nav__burger" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
     </div>
     <div class="nav__progress"></div>
@@ -52,7 +53,7 @@
     </div>
   </nav>
 
-  <div class="page-wrapper">
+  <main id="main-content" class="page-wrapper">
 
     <!-- ===== Hero ===== -->
     <section class="project-hero">
@@ -367,7 +368,7 @@
       </div>
     </section>
 
-  </div><!-- page-wrapper -->
+  </main><!-- page-wrapper -->
 
   <!-- Footer -->
   <div id="footer-placeholder"></div>

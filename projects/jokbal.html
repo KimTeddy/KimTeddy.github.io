@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="../assets/css/project-detail.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <div class="noise-overlay"></div>
   <nav class="nav">
     <div class="nav__inner">
@@ -33,8 +34,8 @@
         <a href="../contact.html" class="nav__link">Contact</a>
       </div>
       <div class="nav__actions">
-        <button class="theme-toggle" aria-label="Toggle theme">☀️</button>
-        <div class="nav__burger"><span></span><span></span><span></span></div>
+        <button type="button" class="theme-toggle" aria-label="Toggle theme">☀️</button>
+        <button type="button" class="nav__burger" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
     </div>
     <div class="nav__mobile-menu">
@@ -45,7 +46,7 @@
     </div>
   </nav>
 
-  <div class="page-wrapper">
+  <main id="main-content" class="page-wrapper">
     <section class="project-hero">
       <div class="project-hero__bg" style="background-image: radial-gradient(circle at top right, rgba(200, 200, 200, 0.1), transparent 50%);"></div>
       <div class="project-hero__content">
@@ -112,7 +113,7 @@
         <a href="../projects.html" class="project-cta__btn project-cta__btn--secondary">← 목록 돌아가기</a>
       </div>
     </section>
-  </div>
+  </main>
 
   <div id="footer-placeholder"></div>
   <script src="../assets/js/theme.js"></script>

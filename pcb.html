@@ -23,6 +23,7 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <nav class="nav">
     <div class="nav__inner">
       <a href="./" class="nav__logo">&lt;T/&gt; <span>TeddyElectronics</span></a>
@@ -34,8 +35,8 @@
         <a href="contact.html" class="nav__link">Contact</a>
       </div>
       <div class="nav__actions">
-        <button class="theme-toggle" aria-label="Toggle theme">☀️</button>
-        <div class="nav__burger"><span></span><span></span><span></span></div>
+        <button type="button" class="theme-toggle" aria-label="Toggle theme">☀️</button>
+        <button type="button" class="nav__burger" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
     </div>
     <div class="nav__progress"></div>
@@ -48,7 +49,7 @@
     </div>
   </nav>
 
-  <div class="page-wrapper" style="padding-bottom: 0;">
+  <main id="main-content" class="page-wrapper" style="padding-bottom: 0;">
 
     <!-- 3D Exhibition Hall -->
     <section class="pcb-hall">
@@ -65,14 +66,14 @@
       <div class="pcb-exhibit-info" id="pcb-exhibit-info"></div>
 
       <!-- Pedestal navigation: side arrows + bottom-center dots -->
-      <button class="pcb-hall__arrow pcb-hall__arrow--prev" id="pcb-hall-prev" aria-label="이전 전시">‹</button>
-      <button class="pcb-hall__arrow pcb-hall__arrow--next" id="pcb-hall-next" aria-label="다음 전시">›</button>
+      <button type="button" class="pcb-hall__arrow pcb-hall__arrow--prev" id="pcb-hall-prev" aria-label="이전 전시">‹</button>
+      <button type="button" class="pcb-hall__arrow pcb-hall__arrow--next" id="pcb-hall-next" aria-label="다음 전시">›</button>
       <div class="pcb-hall__nav">
         <div class="pcb-hall__dots" id="pcb-hall-dots"></div>
       </div>
 
       <!-- Overview + control hint -->
-      <button class="pcb-hall__overview" id="pcb-hall-overview">🏛️ 전체 보기</button>
+      <button type="button" class="pcb-hall__overview" id="pcb-hall-overview">🏛️ 전체 보기</button>
       <div class="pcb-hall__hint">
         Move: <span class="key">Scroll / ← →</span><span class="sep">|</span>Rotate: <span class="key">Drag</span><span class="sep">|</span>Zoom: <span class="key">Shift+Scroll</span>
       </div>
@@ -97,10 +98,10 @@
       </div>
     </section>
 
-  </div>
+  </main>
 
   <div id="footer-placeholder"></div>
-  <button class="back-to-top" aria-label="Back to top">↑</button>
+  <button type="button" class="back-to-top" aria-label="Back to top">↑</button>
 
   <!-- Libraries -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js" integrity="sha384-+pxiN6T7yvpryuJmE1gM9PX7yQit15auDb+ZwwvJOd/4be2Cie5/IuVXgQb/S9du" crossorigin="anonymous"></script>

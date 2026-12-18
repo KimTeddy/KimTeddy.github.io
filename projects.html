@@ -24,6 +24,7 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <nav class="nav">
     <div class="nav__inner">
       <a href="./" class="nav__logo">&lt;T/&gt; <span>TeddyElectronics</span></a>
@@ -34,8 +35,8 @@
         <a href="contact.html" class="nav__link">Contact</a>
       </div>
       <div class="nav__actions">
-        <button class="theme-toggle" aria-label="Toggle theme">☀️</button>
-        <div class="nav__burger"><span></span><span></span><span></span></div>
+        <button type="button" class="theme-toggle" aria-label="Toggle theme">☀️</button>
+        <button type="button" class="nav__burger" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
     </div>
     <div class="nav__progress"></div>
@@ -47,7 +48,7 @@
     </div>
   </nav>
 
-  <div class="page-wrapper">
+  <main id="main-content" class="page-wrapper">
     <section class="projects-header">
       <div class="container">
         <p class="section-label" data-animate="fade-up">Projects</p>
@@ -58,15 +59,15 @@
     <section class="section--compact">
       <div class="container">
         <div class="filter-bar" id="filter-bar">
-          <button class="filter-btn active" data-filter="all">전체</button>
+          <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">전체</button>
         </div>
         <div id="projects-container"></div>
       </div>
     </section>
-  </div>
+  </main>
 
   <div id="footer-placeholder"></div>
-  <button class="back-to-top" aria-label="Back to top">↑</button>
+  <button type="button" class="back-to-top" aria-label="Back to top">↑</button>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js" integrity="sha384-+pxiN6T7yvpryuJmE1gM9PX7yQit15auDb+ZwwvJOd/4be2Cie5/IuVXgQb/S9du" crossorigin="anonymous"></script>
   <script src="assets/js/theme.js"></script>
@@ -122,13 +123,36 @@
               card.className = 'card project-card' + (pageUrl ? ' project-card--linked' : '');
               card.setAttribute('data-animate', 'fade-up');
               
-              // Card Click Handler
+              // Card Click & Keyboard Handler
               if (pageUrl) {
                 card.style.cursor = 'pointer';
-                card.addEventListener('click', function(e) {
-                  // Don't navigate if clicking on specific link icons
+                card.setAttribute('role', 'link');
+                card.tabIndex = 0;
+                card.setAttribute('aria-label', (p.title || '프로젝트') + ' 상세 보기');
+                card.addEventListener('click', function (e) {
                   if (e.target.closest('.link-icons a')) return;
-                  window.location.href = pageUrl;
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                    window.open(pageUrl, '_blank', 'noopener,noreferrer');
+                  } else {
+                    window.location.href = pageUrl;
+                  }
+                });
+                card.addEventListener('auxclick', function (e) {
+                  if (e.button === 1 && !e.target.closest('.link-icons a')) {
+                    e.preventDefault();
+                    window.open(pageUrl, '_blank', 'noopener,noreferrer');
+                  }
+                });
+                card.addEventListener('keydown', function (e) {
+                  if (e.target !== card) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                      window.open(pageUrl, '_blank', 'noopener,noreferrer');
+                    } else {
+                      window.location.href = pageUrl;
+                    }
+                  }
                 });
               }
 
@@ -186,8 +210,10 @@
           // Build filter buttons
           categories.forEach(function (cat) {
             var btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'filter-btn';
             btn.setAttribute('data-filter', cat);
+            btn.setAttribute('aria-pressed', 'false');
             btn.innerHTML = escWithNums(cat);
             filterBar.appendChild(btn);
           });
@@ -196,8 +222,12 @@
           filterBar.addEventListener('click', function (e) {
             var btn = e.target.closest('.filter-btn');
             if (!btn) return;
-            filterBar.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.remove('active'); });
+            filterBar.querySelectorAll('.filter-btn').forEach(function (b) {
+              b.classList.remove('active');
+              b.setAttribute('aria-pressed', 'false');
+            });
             btn.classList.add('active');
+            btn.setAttribute('aria-pressed', 'true');
             var f = btn.getAttribute('data-filter');
             container.querySelectorAll('[data-category]').forEach(function (el) {
               el.style.display = (f === 'all' || el.getAttribute('data-category') === f) ? '' : 'none';

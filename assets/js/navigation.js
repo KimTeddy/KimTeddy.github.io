@@ -34,21 +34,20 @@
     if (burger.tagName !== 'BUTTON') {
       burger.setAttribute('role', 'button');
       burger.setAttribute('tabindex', '0');
+      burger.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setMenuOpen(!burger.classList.contains('open'));
+        }
+      });
     }
     if (!burger.getAttribute('aria-label')) {
-      burger.setAttribute('aria-label', 'Toggle navigation menu');
+      burger.setAttribute('aria-label', '메뉴 열기');
     }
     burger.setAttribute('aria-expanded', 'false');
 
     burger.addEventListener('click', function () {
       setMenuOpen(!burger.classList.contains('open'));
-    });
-
-    burger.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        setMenuOpen(!burger.classList.contains('open'));
-      }
     });
 
     // Close on link click
@@ -58,10 +57,18 @@
       });
     });
 
-    // Close on outside click
+    // Close on outside click (only when currently open)
     document.addEventListener('click', function (e) {
-      if (!burger.contains(e.target) && !mobileMenu.contains(e.target)) {
+      if (burger.classList.contains('open') && !burger.contains(e.target) && !mobileMenu.contains(e.target)) {
         setMenuOpen(false);
+      }
+    });
+
+    // Close on Escape key and restore focus
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && burger.classList.contains('open')) {
+        setMenuOpen(false);
+        burger.focus();
       }
     });
   }

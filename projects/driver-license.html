@@ -603,15 +603,16 @@
 
       .project-problem,
       .architecture-showcase,
-      .hardware-grid,
-      .feature-detail,
+      .hardware-sub-grid,
       .opengl-story {
         grid-template-columns: 1fr;
         gap: var(--space-8);
       }
 
+      .feature-detail,
       .feature-detail--reverse {
         flex-direction: column;
+        gap: var(--space-8);
       }
 
       .flowchart-gallery,
@@ -993,7 +994,7 @@
           <p>
             대한민국의 운전면허 시험 합격률은 점차 낮아지고 있으며, 초보 운전자의 숙련도 미숙으로 인한 사고는 사회적 문제로 대두되고 있습니다.
           </p>
-          <p class="image-caption" style="text-align: left; margin-top: -var(--space-4); margin-bottom: var(--space-6);">출처: 통계청(KOSIS) - 2018~2020 연도별 운전면허 시험 합격 현황</p>
+          <p class="image-caption" style="text-align: left; margin-top: calc(-1 * var(--space-4)); margin-bottom: var(--space-6);">출처: 통계청(KOSIS) - 2018~2020 연도별 운전면허 시험 합격 현황</p>
           <div class="project-problem__highlight">
             "현실적인 운전 경험을 모의로 제공하여 시간과 공간의 제약 없이 연습할 수 있는 환경을 구축하는 것"
           </div>

@@ -152,7 +152,7 @@ projects:
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2019/ballancing.jpg"
         tags: ["2019", "C", "STM32", "hand-soldering", "3D-CAD", "동아리"]
-        duration: "2019년 12월 ~ 2019년 1월"
+        duration: "2019년 12월 ~ 2020년 1월"
 
 ############################################################################################
   - year: "OpenGL"
@@ -258,7 +258,7 @@ projects:
         team: "KimTeddy"
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2023/lightshow.jpg"
-        tags: ["2017", "ESP", "IoT", "WLED", "Neopixel"]
+        tags: ["2023", "ESP", "IoT", "WLED", "Neopixel"]
         duration: "2023년 6월 29일"
         links:
           youtube: "https://youtu.be/LIcAvVO5qTw?si=4vN-aOgldxFROMlG"
@@ -352,9 +352,6 @@ projects:
         image: "assets/images/sections/projects/2018/upcycle.webp"
         tags: ["2018", "AVR"]
         duration: "2018년 12월"
-        links:
-          github: "https://github.com/KimTeddy/Arduino_Public/tree/main/2017/171221_LaserHarp"
-          youtube: "https://youtu.be/TLnS2MKH-9s?si=CVdPe3UMS9ju8KsE"
 #  - year: "2020년도"
 #    projects:
 ############################################################################################

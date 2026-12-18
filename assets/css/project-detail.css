@@ -15,7 +15,7 @@
   position: absolute;
   inset: 0;
   background: radial-gradient(ellipse at 30% 40%, rgba(var(--accent-primary-rgb), 0.08) 0%, transparent 60%),
-    radial-gradient(ellipse at 70% 60%, rgba(59, 130, 246, 0.06) 0%, transparent 50%);
+    radial-gradient(ellipse at 70% 60%, rgba(var(--accent-secondary-rgb), 0.06) 0%, transparent 50%);
   z-index: 0;
 }
 

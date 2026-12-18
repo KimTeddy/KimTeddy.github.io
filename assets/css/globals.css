@@ -14,6 +14,8 @@
   --border-accent: rgba(var(--accent-primary-rgb), 0.3);
   --accent-primary: #00e5a0;
   --accent-primary-rgb: 0, 229, 160;
+  --accent-dark-surface: #00e5a0;
+  --accent-dark-surface-rgb: 0, 229, 160;
   --accent-secondary: #3b82f6;
   --accent-secondary-rgb: 59, 130, 246;
   --accent-glow: rgba(var(--accent-primary-rgb), 0.15);
@@ -129,7 +131,7 @@ body {
 }
 
 .blob--1 { top: -10%; left: -10%; background: var(--accent-glow-strong); }
-.blob--2 { bottom: -10%; right: -10%; background: rgba(59, 130, 246, 0.2); animation-delay: -5s; }
+.blob--2 { bottom: -10%; right: -10%; background: rgba(var(--accent-secondary-rgb), 0.2); animation-delay: -5s; }
 .blob--3 { top: 40%; right: 20%; background: rgba(var(--accent-primary-rgb), 0.15); animation-delay: -10s; width: 30vw; height: 30vw; }
 
 /* Disable heavy visual effects on mobile to prevent periodic stuttering/freezing */
@@ -223,8 +225,8 @@ html.scrollbar-active ::-webkit-scrollbar-thumb,
 }
 .custom-cursor.is-hovering { width: 12px; height: 12px; background: var(--accent-secondary); }
 .custom-cursor-follower.is-hovering {
-  width: 100px; height: 100px; background: rgba(59, 130, 246, 0.1);
-  border-color: rgba(59, 130, 246, 0.3);
+  width: 100px; height: 100px; background: rgba(var(--accent-secondary-rgb), 0.1);
+  border-color: rgba(var(--accent-secondary-rgb), 0.3);
   display: flex; align-items: center; justify-content: center;
 }
 

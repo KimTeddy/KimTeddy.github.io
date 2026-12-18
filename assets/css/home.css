@@ -485,12 +485,12 @@ body.light-mode .pcb-showcase__hint {
 
 body.light-mode .pcb-showcase__hint .key,
 body.light-mode .pcb-showcase__link .gallery-badge {
-  color: #00e5a0;
+  color: var(--accent-dark-surface);
 }
 
 body.light-mode .pcb-showcase__link .gallery-badge {
   background: rgba(12, 12, 20, 0.82);
-  border-color: rgba(0, 229, 160, 0.35);
+  border-color: rgba(var(--accent-dark-surface-rgb), 0.35);
 }
 
 .pcb-showcase__3d-wrap {

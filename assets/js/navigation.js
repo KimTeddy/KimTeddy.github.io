@@ -12,9 +12,15 @@
   function highlightCurrentPage() {
     const path = window.location.pathname;
     const filename = path.substring(path.lastIndexOf('/') + 1) || 'index.html';
+    const normalized = filename.indexOf('.') === -1 ? filename + '.html' : filename;
     document.querySelectorAll('.nav__link').forEach(function (link) {
-      const href = link.getAttribute('href');
-      if (href === filename || (filename === 'index.html' && href === './') || (filename === '' && href === './')) {
+      const href = link.getAttribute('href') || '';
+      const hrefFile = href.substring(href.lastIndexOf('/') + 1);
+      if (
+        href === filename ||
+        href === normalized ||
+        (normalized === 'index.html' && (href === './' || hrefFile === 'index.html'))
+      ) {
         link.classList.add('active');
       }
     });
@@ -154,9 +160,7 @@
       return Boolean(window.__pixelPet || document.querySelector('.pixel-pet') || document.querySelector('.bento-grid'));
     }
 
-    function isPcbGalleryPage() {
-      return Boolean(document.getElementById('pcb-stage'));
-    }
+    const isPcbGallery = Boolean(document.getElementById('pcb-hall-container'));
 
     function clearKeys() {
       keys.w = keys.s = keys.a = keys.d = false;
@@ -179,7 +183,7 @@
       if (keys.s) dy += speed;
 
       // On non-PCB-gallery pages, allow A/D horizontal scroll if page overflows horizontally
-      if (!isPcbGalleryPage()) {
+      if (!isPcbGallery) {
         if (keys.a) dx -= speed;
         if (keys.d) dx += speed;
       }
@@ -188,7 +192,7 @@
         window.scrollBy({ top: dy, left: dx, behavior: 'instant' });
       }
 
-      if (keys.w || keys.s || keys.a || keys.d) {
+      if (keys.w || keys.s || (!isPcbGallery && (keys.a || keys.d))) {
         rafId = requestAnimationFrame(step);
       } else {
         rafId = null;
@@ -201,8 +205,8 @@
 
       if (e.code === 'KeyW') keys.w = true;
       else if (e.code === 'KeyS') keys.s = true;
-      else if (e.code === 'KeyA') keys.a = true;
-      else if (e.code === 'KeyD') keys.d = true;
+      else if (!isPcbGallery && e.code === 'KeyA') keys.a = true;
+      else if (!isPcbGallery && e.code === 'KeyD') keys.d = true;
       else return;
 
       if (!rafId) {
@@ -219,6 +223,9 @@
     });
 
     window.addEventListener('blur', clearKeys);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) clearKeys();
+    });
   }
 
   if (document.readyState === 'loading') {

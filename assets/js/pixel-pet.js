@@ -67,12 +67,13 @@ class PhysicsObject {
             return;
         }
 
-        // Soccer kick cooldown
-        if (this.soccerKickCooldown > 0) this.soccerKickCooldown -= dt;
+        // Soccer kick cooldown (seconds)
+        if (this.soccerKickCooldown > 0) this.soccerKickCooldown = Math.max(0, this.soccerKickCooldown - this._dtSec);
 
-        // Drop-through platform & wall-jump lock timers
-        if (this.dropThroughTimer > 0) this.dropThroughTimer -= this._dtSec;
-        if (this.wallJumpLockTimer > 0) this.wallJumpLockTimer -= this._dtSec;
+        // Drop-through platform, wall-jump lock & subtitle re-grab cooldown timers (seconds)
+        if (this.dropThroughTimer > 0) this.dropThroughTimer = Math.max(0, this.dropThroughTimer - this._dtSec);
+        if (this.wallJumpLockTimer > 0) this.wallJumpLockTimer = Math.max(0, this.wallJumpLockTimer - this._dtSec);
+        if (this.subtitleCooldown > 0) this.subtitleCooldown = Math.max(0, this.subtitleCooldown - this._dtSec);
 
         // Apply mobile tilt force
         if (this._tiltForce) {
@@ -256,8 +257,8 @@ class PhysicsObject {
         // Ball-walk: bear walks on ball, rolling it across the floor
         if (this.ballTrickState === 'ball-walk') {
             const walkSpeed = (this.ballWalkSpeed || 1.2) * (this.ballFacingDir || 1);
-            // Push ball horizontally
-            ball.applyImpulse(walkSpeed * 0.12, 0);
+            // Push ball horizontally (dt-normalized for 60/120/144Hz parity)
+            ball.applyImpulse(walkSpeed * 0.12 * dt, 0);
 
             // Position bear on top of ball
             this.x = ball.x - this.width / 2 + window.scrollX;
@@ -272,10 +273,11 @@ class PhysicsObject {
             this.vy = 0;
             this.isGrounded = false;
 
-            // Reverse direction when hitting viewport edges
+            // Reverse direction when hitting viewport edges (match artistic.js clientWidth)
+            const viewportW = document.documentElement.clientWidth;
             if (ball.x < ball.radius + 30 && this.ballFacingDir < 0) {
                 this.ballFacingDir = 1;
-            } else if (ball.x > window.innerWidth - ball.radius - 30 && this.ballFacingDir > 0) {
+            } else if (ball.x > viewportW - ball.radius - 30 && this.ballFacingDir > 0) {
                 this.ballFacingDir = -1;
             }
 
@@ -299,16 +301,11 @@ class PhysicsObject {
         const sway = Math.sin(this.ballTrickPhase * 2) * 2;
         this.x += sway;
 
-        // Switch to a random trick every ~2 seconds
-        if (this.ballTrickTimer >= 2.0) {
-            this.ballTrickTimer = 0;
-            this.switchBallTrick();
-        }
-
-        // Kick: dismount and boot the ball away!
+        // Kick: dismount and boot the ball away! (must run BEFORE generic trick switch resets ballTrickTimer)
         if (this.ballTrickState === 'kick' && this.ballTrickTimer >= 2.0) {
             this.isRidingBall = false;
             this.ballTrickState = null;
+            this.ballTrickTimer = 0;
             // Bear hops slightly
             this.vy = -4;
             this.isGrounded = false;
@@ -318,13 +315,19 @@ class PhysicsObject {
             return;
         }
 
+        // Switch to a random trick every ~2 seconds
+        if (this.ballTrickTimer >= 2.0) {
+            this.ballTrickTimer = 0;
+            this.switchBallTrick();
+        }
+
         // Freeze physics while riding
         this.vx = 0;
         this.vy = 0;
         this.isGrounded = false;
 
-        // Slightly dampen ball velocity to show bear's weight
-        ball.applyImpulse(0, -0.05 * this._dt);
+        // Slightly press ball downward to show bear's weight
+        ball.applyImpulse(0, 0.05 * dt);
     }
 
     switchBallTrick() {
@@ -366,7 +369,8 @@ class PhysicsObject {
         this.soccerKickCooldown = 0.67;
 
         // Clear kick animation after a short time
-        setTimeout(() => { this.soccerKicking = false; }, 300);
+        clearTimeout(this._soccerKickAnimTimer);
+        this._soccerKickAnimTimer = setTimeout(() => { this.soccerKicking = false; }, 300);
 
         // End soccer mode after enough kicks
         if (this.soccerKickCount >= this.soccerMaxKicks) {
@@ -376,7 +380,7 @@ class PhysicsObject {
     }
 
     checkSubtitleCollision() {
-        if (this.isGrounded || this.isHangingSubtitle || this.vy > 0) return;
+        if (this.isGrounded || this.isHangingSubtitle || this.vy > 0 || this.subtitleCooldown > 0) return;
 
         const subtitle = document.querySelector('.hero__role');
         if (!subtitle) return;
@@ -1056,12 +1060,14 @@ class PixelPet extends PhysicsObject {
         const ball = window.__cursorBall;
         const shouldShow = Boolean(ball && ball.isFalling);
 
+        const viewportW = document.documentElement.clientWidth;
+
         if (shouldShow !== this._goalVisible) {
             this._goalVisible = shouldShow;
             clearTimeout(this._goalSwitchTimer);
             if (shouldShow && ball) {
                 // Place goal off-screen on the target side first, then animate slide-in
-                const nextSide = ball.x < window.innerWidth / 2 ? 'right' : 'left';
+                const nextSide = ball.x < viewportW / 2 ? 'right' : 'left';
                 this.setGoalSide(nextSide, true);
                 this.goalEl.classList.remove('pixel-pet-goal--hidden');
             } else {
@@ -1074,7 +1080,7 @@ class PixelPet extends PhysicsObject {
         const goalWidth = 40;
         const goalTop = window.innerHeight - 70;
         const inVerticalRange = ball.y + ball.radius >= goalTop;
-        const scoredRight = this.goalSide === 'right' && (ball.x + ball.radius >= window.innerWidth - goalWidth);
+        const scoredRight = this.goalSide === 'right' && (ball.x + ball.radius >= viewportW - goalWidth);
         const scoredLeft = this.goalSide === 'left' && (ball.x - ball.radius <= goalWidth);
 
         if (inVerticalRange && (scoredRight || scoredLeft)) {
@@ -1134,7 +1140,7 @@ class PixelPet extends PhysicsObject {
 
     spawnGoalConfetti() {
         const colors = ['#00e5a0', '#3b82f6', '#ffe082', '#ff8fb1', '#ffffff'];
-        const originX = this.goalSide === 'right' ? window.innerWidth - 24 : 24;
+        const originX = this.goalSide === 'right' ? document.documentElement.clientWidth - 24 : 24;
         const originY = window.innerHeight - 54;
 
         for (let i = 0; i < 8; i++) {
@@ -1338,8 +1344,12 @@ class PixelPet extends PhysicsObject {
                 window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
                 window.removeEventListener('devicemotion', handleMotion, true);
             }
-            window.addEventListener('deviceorientation', handleOrientation, true);
-            window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+            // Bind a single orientation stream to avoid alternating readings between relative & absolute frames
+            if ('ondeviceorientation' in window || isIOS) {
+                window.addEventListener('deviceorientation', handleOrientation, true);
+            } else {
+                window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+            }
             window.addEventListener('devicemotion', handleMotion, true);
             orientationBound = true;
         };
@@ -1349,6 +1359,7 @@ class PixelPet extends PhysicsObject {
             typeof DeviceOrientationEvent !== 'undefined' &&
             typeof DeviceOrientationEvent.requestPermission === 'function') {
             const enableBtn = document.createElement('button');
+            enableBtn.type = 'button';
             enableBtn.className = 'tilt-enable-btn';
             enableBtn.textContent = '📱 기울기 활성화';
             enableBtn.setAttribute('aria-label', 'Enable tilt for bear movement');
@@ -1373,11 +1384,13 @@ class PixelPet extends PhysicsObject {
             // Android + non-Safari: bind immediately AND re-wake on first scroll/touchstart if sensor stayed dormant
             bindSensors();
 
-            // Try Generic Sensor API (GravitySensor) on Android Chrome for zero-gesture startup
+            // Try Generic Sensor API (GravitySensor) on Android Chrome as fallback when deviceorientation has no data
             if (isAndroid && typeof window.GravitySensor === 'function') {
                 try {
                     const gSensor = new window.GravitySensor({ frequency: 30 });
                     gSensor.addEventListener('reading', () => {
+                        // Do not mix GravitySensor pitch coordinate frame with active deviceorientation beta
+                        if (hasOrientationData) return;
                         if (typeof gSensor.x === 'number') {
                             const pitchDeg = (typeof gSensor.y === 'number' && typeof gSensor.z === 'number')
                                 ? Math.atan2(gSensor.y, gSensor.z) * (180 / Math.PI)
@@ -1386,7 +1399,13 @@ class PixelPet extends PhysicsObject {
                             if (pitchDeg !== undefined) checkUpwardFlickPitch(pitchDeg);
                         }
                     });
-                    gSensor.start();
+                    if (!document.hidden) gSensor.start();
+                    document.addEventListener('visibilitychange', () => {
+                        try {
+                            if (document.hidden) gSensor.stop();
+                            else if (!hasOrientationData) gSensor.start();
+                        } catch (_) {}
+                    });
                 } catch (_) {
                     // Fallback to DeviceOrientation / DeviceMotion events
                 }

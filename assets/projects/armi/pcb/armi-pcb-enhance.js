@@ -84,7 +84,7 @@ window.ArmiPcbEnhance = (function () {
       var is5050Lens = is5050Group && !is5050Body && !is5050Pin;
 
       // ── Detect Single LEDs ──
-      var isSingleLEDGroup = !isPcbEdge && !is5050Group && (ancestorName.includes('led') || childName.includes('led') || mName.includes('led') || ancestorName.match(/d\d+/i));
+      var isSingleLEDGroup = !isPcbEdge && !is5050Group && (ancestorName.includes('led') || childName.includes('led') || mName.includes('led') || /(?:^|\s|[_-])d\d+\b/i.test(ancestorName));
       var isSingleLEDPin   = isSingleLEDGroup && (mName.includes('metal') || mName.includes('pin') || mName.includes('copper') || mName.includes('solder') || childName.endsWith('_2'));
       var isSingleLEDBody  = isSingleLEDGroup && !isSingleLEDPin && !mName.includes('black');
 
@@ -272,7 +272,7 @@ window.ArmiPcbEnhance = (function () {
     sequenceLedGroups = groupLedsByZ(sequenceLeds);
 
     // ── 3. Via Splitting (PCB edge → FR4 + gold barrels) ─────
-    splitPcbVias(model);
+    splitPcbVias(model, castShadow, receiveShadow);
 
     // ── 4. Batch Static Meshes by Material (cuts 300+ draw calls down to ~15) ──
     var mergedStats = mergeStaticMeshes(model, ledMeshes, singleLedMeshes, castShadow, receiveShadow);
@@ -319,14 +319,16 @@ window.ArmiPcbEnhance = (function () {
 
       var hasNormal = Boolean(srcGeo.attributes.normal);
       var hasUv = Boolean(srcGeo.attributes.uv);
-      var key = mesh.material.uuid + '|' + (hasNormal ? 'N' : '') + (hasUv ? 'U' : '');
+      var hasUv1 = Boolean(srcGeo.attributes.uv1);
+      var hasUv2 = Boolean(srcGeo.attributes.uv2);
+      var key = mesh.material.uuid + '|' + (hasNormal ? 'N' : '') + (hasUv ? 'U' : '') + (hasUv1 ? '1' : '') + (hasUv2 ? '2' : '');
 
       var g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
-      // Keep only standard attributes so mergeGeometries never fails on mismatched extras
+      // Keep standard + secondary UV attributes (preserves aoMap uv1/uv2) so mergeGeometries never fails on mismatched extras
       var attrNames = Object.keys(g.attributes);
       for (var k = 0; k < attrNames.length; k++) {
         var an = attrNames[k];
-        if (an !== 'position' && an !== 'normal' && an !== 'uv') {
+        if (an !== 'position' && an !== 'normal' && an !== 'uv' && an !== 'uv1' && an !== 'uv2') {
           g.deleteAttribute(an);
         }
       }
@@ -382,7 +384,7 @@ window.ArmiPcbEnhance = (function () {
   // ─────────────────────────────────────────────────────────────
   //  splitPcbVias — separate via barrels (gold) from board edge (FR4)
   // ─────────────────────────────────────────────────────────────
-  function splitPcbVias(model) {
+  function splitPcbVias(model, castShadow, receiveShadow) {
     var edgeMeshes = [];
     model.traverse(function (c) {
       if (!c.isMesh || !c.material) return;
@@ -401,9 +403,11 @@ window.ArmiPcbEnhance = (function () {
 
     if (edgeMeshes.length === 0) return;
 
+    model.updateMatrixWorld(true);
     var boardBox = new THREE.Box3().setFromObject(model);
     var boardXZSize = Math.max(boardBox.max.x - boardBox.min.x, boardBox.max.z - boardBox.min.z);
     var viaThreshold = boardXZSize * 0.03;
+    var tmpV = new THREE.Vector3();
 
     var fr4Mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.55, 0.50, 0.30), metalness: 0.0, roughness: 0.85 });
     var viaMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.85, 0.72, 0.35), metalness: 0.9, roughness: 0.15 });
@@ -433,15 +437,15 @@ window.ArmiPcbEnhance = (function () {
         }
       }
 
-      // BFS to find connected components
+      // BFS to find connected components (O(N) head-index queue)
       var visited = new Uint8Array(faceCount);
       var components = [];
       for (var f2 = 0; f2 < faceCount; f2++) {
         if (visited[f2]) continue;
-        var component = [], queue = [f2];
+        var component = [], queue = [f2], qHead = 0;
         visited[f2] = 1;
-        while (queue.length > 0) {
-          var cf = queue.shift();
+        while (qHead < queue.length) {
+          var cf = queue[qHead++];
           component.push(cf);
           var cv0 = idx.getX(cf * 3), cv1 = idx.getX(cf * 3 + 1), cv2 = idx.getX(cf * 3 + 2);
           var cEdges = [
@@ -459,7 +463,7 @@ window.ArmiPcbEnhance = (function () {
         components.push(component);
       }
 
-      // Classify by XZ extent: small = via, large = board edge
+      // Classify by world-space XZ extent (matching boardBox coordinate space): small = via, large = board edge
       var boardEdgeFaces = [], viaFaces = [];
       for (var ci = 0; ci < components.length; ci++) {
         var comp = components[ci];
@@ -467,9 +471,9 @@ window.ArmiPcbEnhance = (function () {
         for (var fi = 0; fi < comp.length; fi++) {
           for (var jj = 0; jj < 3; jj++) {
             var vi = idx.getX(comp[fi] * 3 + jj);
-            var xx = pos.getX(vi), zz = pos.getZ(vi);
-            if (xx < minX) minX = xx; if (xx > maxX) maxX = xx;
-            if (zz < minZ) minZ = zz; if (zz > maxZ) maxZ = zz;
+            tmpV.fromBufferAttribute(pos, vi).applyMatrix4(edgeMesh.matrixWorld);
+            if (tmpV.x < minX) minX = tmpV.x; if (tmpV.x > maxX) maxX = tmpV.x;
+            if (tmpV.z < minZ) minZ = tmpV.z; if (tmpV.z > maxZ) maxZ = tmpV.z;
           }
         }
         var xzExtent = Math.max(maxX - minX, maxZ - minZ);
@@ -488,8 +492,8 @@ window.ArmiPcbEnhance = (function () {
         viaMesh.position.copy(edgeMesh.position);
         viaMesh.rotation.copy(edgeMesh.rotation);
         viaMesh.scale.copy(edgeMesh.scale);
-        viaMesh.castShadow = true;
-        viaMesh.receiveShadow = true;
+        viaMesh.castShadow = Boolean(castShadow);
+        viaMesh.receiveShadow = Boolean(receiveShadow);
         edgeMesh.parent.add(viaMesh);
       } else if (boardEdgeFaces.length > 0) {
         edgeMesh.material = fr4Mat.clone();

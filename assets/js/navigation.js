@@ -74,42 +74,54 @@
   }
 
   function initScrollProgress() {
-    const bar = document.querySelector('.nav__progress');
-    if (!bar) return;
-    window.addEventListener('scroll', function () {
-      const scrollH = document.documentElement.scrollHeight - window.innerHeight;
-      if (scrollH > 0) {
-        bar.style.width = ((window.scrollY / scrollH) * 100) + '%';
-      }
-    }, { passive: true });
+    // Combined with initBackToTop inside initScrollChrome() for single rAF-batched read/write
   }
 
   function initBackToTop() {
+    const bar = document.querySelector('.nav__progress');
     const btn = document.querySelector('.back-to-top');
-    if (!btn) return;
-    window.addEventListener('scroll', function () {
-      if (window.scrollY > 400) {
-        btn.classList.add('visible');
-      } else {
-        btn.classList.remove('visible');
+    if (!bar && !btn) return;
+
+    let cachedFooter = null;
+    let scrollRafId = 0;
+
+    function updateScrollChrome() {
+      scrollRafId = 0;
+      // Read phase (all layout reads before any style writes)
+      const scrollY = window.scrollY;
+      const viewportH = window.innerHeight;
+      const scrollH = bar ? (document.documentElement.scrollHeight - viewportH) : 0;
+      if (btn && (!cachedFooter || !cachedFooter.isConnected)) {
+        cachedFooter = document.querySelector('.footer');
       }
-      // Push button above footer when overlapping
-      var footer = document.querySelector('.footer');
-      if (footer) {
-        var footerTop = footer.getBoundingClientRect().top;
-        var viewportH = window.innerHeight;
-        var btnBottom = 32; // default --space-8
+      const footerTop = (btn && cachedFooter) ? cachedFooter.getBoundingClientRect().top : viewportH;
+
+      // Write phase
+      if (bar && scrollH > 0) {
+        bar.style.width = ((scrollY / scrollH) * 100) + '%';
+      }
+      if (btn) {
+        btn.classList.toggle('visible', scrollY > 400);
         if (footerTop < viewportH) {
           btn.style.bottom = (viewportH - footerTop + 16) + 'px';
         } else {
           btn.style.bottom = '';
         }
       }
+    }
+
+    window.addEventListener('scroll', function () {
+      if (!scrollRafId) {
+        scrollRafId = requestAnimationFrame(updateScrollChrome);
+      }
     }, { passive: true });
-    btn.addEventListener('click', function () {
-      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-    });
+
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      });
+    }
   }
 
   function loadFooter() {

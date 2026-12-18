@@ -701,11 +701,11 @@
   }
 
   const TV_MAX_INDOOR_DIST = TV_FRONT_X - (-8 * HOME_SCALE + 0.30); // Stay strictly inside west outer wall (x = -8 * HOME_SCALE)
+  let stickyW = Math.max(1, stickyEl.clientWidth);
+  let stickyH = Math.max(1, stickyEl.clientHeight);
 
   function getTvTargetDist() {
-    const w = Math.max(1, stickyEl.clientWidth);
-    const h = Math.max(1, stickyEl.clientHeight);
-    const asp = w / h;
+    const asp = stickyW / stickyH;
     return Math.min(TV_MAX_INDOOR_DIST, Math.max(1.64, 2.52 / asp));
   }
 
@@ -1538,8 +1538,7 @@
     if (cw <= 0.001) return null;
     const ndcX = cx / cw, ndcY = cy / cw, ndcZ = cz / cw;
     if (ndcZ < -1 || ndcZ > 1) return null;
-    const w = stickyEl.clientWidth, h = stickyEl.clientHeight;
-    return [(ndcX * 0.5 + 0.5) * w, (-ndcY * 0.5 + 0.5) * h, w, h];
+    return [(ndcX * 0.5 + 0.5) * stickyW, (-ndcY * 0.5 + 0.5) * stickyH, stickyW, stickyH];
   }
 
   const tipEl = $('iotHoverTip');
@@ -1649,9 +1648,14 @@
     const w = stickyEl.clientWidth;
     const h = stickyEl.clientHeight;
     if (w <= 0 || h <= 0) return;
+    stickyW = w;
+    stickyH = h;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    canvas.width = Math.max(2, Math.round(w * dpr));
-    canvas.height = Math.max(2, Math.round(h * dpr));
+    const nextW = Math.max(2, Math.round(w * dpr));
+    const nextH = Math.max(2, Math.round(h * dpr));
+    if (canvas.width === nextW && canvas.height === nextH) return;
+    canvas.width = nextW;
+    canvas.height = nextH;
     rebuildFBOs(canvas.width, canvas.height);
   }
   if (typeof ResizeObserver !== 'undefined') {
@@ -1707,6 +1711,11 @@
     }
   });
 
+  const scrollBarEl = $('iotScrollBar');
+  const insK = $('iotInsK'), insV = $('iotInsV'), insS = $('iotInsS'), insLink = $('iotInsLink');
+  let lastScrollBarPct = '';
+  let lastInsSig = '';
+
   // --- 8. Main 4-Pass Real-Time Loop ---
   function tick(now) {
     if (!st.inView || contextLost || document.hidden) {
@@ -1741,8 +1750,13 @@
       st.chapter = nearest;
       updateChapterUI(nearest);
     }
-    const bar = $('iotScrollBar');
-    if (bar) bar.style.width = `${50 + st.scroll * 50}%`;
+    if (scrollBarEl) {
+      const nextPct = `${(50 + st.scroll * 50).toFixed(2)}%`;
+      if (nextPct !== lastScrollBarPct) {
+        lastScrollBarPct = nextPct;
+        scrollBarEl.style.width = nextPct;
+      }
+    }
 
     const baseFocusY = -st.scroll * 24.0 + 0.55 + ((st.chapter === 0 || st.chapter === 1) ? st.teardown * 0.35 : 0);
     const focusY = baseFocusY + (TV_Y - baseFocusY) * tvTour.mix;
@@ -1751,7 +1765,7 @@
     cam.pos[2] = cam.panZ + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
 
     const asp = canvas.width / Math.max(1, canvas.height);
-    const fovY = 0.74 + (getTvTargetFov(asp) - 0.74) * tvTour.mix;
+    const fovY = tvTour.mix > 0.001 ? (0.74 + (getTvTargetFov(asp) - 0.74) * tvTour.mix) : 0.74;
     const vp = mul4(persp(fovY, asp, 0.15, 95), lookAt(cam.pos, [cam.panX, focusY, cam.panZ]));
     const lightVP = mul4(ortho(-7.6, 7.6, -7.6, 7.6, 1.0, 28.0), lookAt([6.2, focusY + 10.2, 5.6], [0, focusY, 0]));
     cam.invVP = inv4(vp);
@@ -1778,42 +1792,51 @@
       }
     }
 
-    // Update Bottom-Left Live Raycast Inspector
-    const insK = $('iotInsK'), insV = $('iotInsV'), insS = $('iotInsS'), insLink = $('iotInsLink');
+    // Update Bottom-Left Live Raycast Inspector (dirty-checked to avoid redundant per-frame DOM writes)
     if (insK && insV && insS && insLink) {
+      let nextK = '', nextV = '', nextS = '', nextHref = '', nextLinkText = '', nextHidden = true;
       if (st.chapter === 0) {
         const activeNode = st.hovHome || st.selectedHome;
         if (activeNode) {
-          insK.textContent = st.hovHome ? 'SMART HOME NODE // RAYCAST' : 'SELECTED DEVICE // ONLINE';
-          insV.textContent = `${activeNode.name} [${activeNode.active ? 'ON' : 'STANDBY'}]`;
-          insS.textContent = activeNode.desc;
+          nextK = st.hovHome ? 'SMART HOME NODE // RAYCAST' : 'SELECTED DEVICE // ONLINE';
+          nextV = `${activeNode.name} [${activeNode.active ? 'ON' : 'STANDBY'}]`;
+          nextS = activeNode.desc;
           const insSafeLink = safeUrl(activeNode.link);
           if (insSafeLink) {
-            insLink.href = insSafeLink;
-            insLink.textContent = '블로그 글 보기 ↗';
-            insLink.hidden = false;
-          } else {
-            insLink.hidden = true;
+            nextHref = insSafeLink;
+            nextLinkText = '블로그 글 보기 ↗';
+            nextHidden = false;
           }
         } else {
-          insK.textContent = 'STAGE 00 // SMART HOME FLOORPLAN';
-          insV.textContent = 'HOVER ANY IoT DEVICE · CLICK TO PING';
-          insS.textContent = '클릭: 허브로 3D 무선 패킷 전송 · SPACE: 3층 수직 분해 · 스크롤 ↓: PCB';
-          insLink.hidden = true;
+          nextK = 'STAGE 00 // SMART HOME FLOORPLAN';
+          nextV = 'HOVER ANY IoT DEVICE · CLICK TO PING';
+          nextS = '클릭: 허브로 3D 무선 패킷 전송 · SPACE: 3층 수직 분해 · 스크롤 ↓: PCB';
         }
       } else if (st.chapter === 1) {
-        insLink.href = 'projects/armi.html';
-        insLink.textContent = 'A.RM.I 상세 보기 ↗';
-        insLink.hidden = false;
+        nextHref = 'projects/armi.html';
+        nextLinkText = 'A.RM.I 상세 보기 ↗';
+        nextHidden = false;
         if (st.hovArmi) {
-          insK.textContent = 'A.RM.I EDGE NODE // CUBE.AI';
-          insV.textContent = `${st.hovArmi.name} (RX ${st.hovArmi.rx})`;
-          insS.textContent = '클릭: AI 객체 감지 경보 링 발사 & 지휘 허브로 다중 홉 전파';
+          nextK = 'A.RM.I EDGE NODE // CUBE.AI';
+          nextV = `${st.hovArmi.name} (RX ${st.hovArmi.rx})`;
+          nextS = '클릭: AI 객체 감지 경보 링 발사 & 지휘 허브로 다중 홉 전파';
         } else {
-          insK.textContent = 'STAGE 01 // 2024 A.RM.I';
-          insV.textContent = 'HOVER SENSOR TURRETS · CLICK TO ALERT';
-          insS.textContent = 'STM32 + Cube.AI 분산형 저전력 경계 감시망 · SPACE: 전체 경보 스윕';
+          nextK = 'STAGE 01 // 2024 A.RM.I';
+          nextV = 'HOVER SENSOR TURRETS · CLICK TO ALERT';
+          nextS = 'STM32 + Cube.AI 분산형 저전력 경계 감시망 · SPACE: 전체 경보 스윕';
         }
+      }
+      const sig = `${nextK}\x01${nextV}\x01${nextS}\x01${nextHref}\x01${nextHidden}`;
+      if (sig !== lastInsSig) {
+        lastInsSig = sig;
+        insK.textContent = nextK;
+        insV.textContent = nextV;
+        insS.textContent = nextS;
+        if (!nextHidden) {
+          insLink.href = nextHref;
+          insLink.textContent = nextLinkText;
+        }
+        insLink.hidden = nextHidden;
       }
     }
 

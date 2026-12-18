@@ -32,8 +32,12 @@
     const magneticElements = document.querySelectorAll('.btn, .nav__link, .stat-item, .tech-chip');
     
     magneticElements.forEach(el => {
+      let cachedRect = null;
+      el.addEventListener('mouseenter', () => {
+        cachedRect = el.getBoundingClientRect();
+      });
       el.addEventListener('mousemove', (e) => {
-        const rect = el.getBoundingClientRect();
+        const rect = cachedRect || el.getBoundingClientRect();
         const x = e.clientX - rect.left - rect.width / 2;
         const y = e.clientY - rect.top - rect.height / 2;
         
@@ -44,6 +48,7 @@
       });
       
       el.addEventListener('mouseleave', () => {
+        cachedRect = null;
         el.style.transform = '';
         el.style.transition = 'transform 0.5s cubic-bezier(0.23, 1, 0.32, 1)';
       });
@@ -468,9 +473,21 @@
       }
     }
 
+    let cachedClientW = document.documentElement.clientWidth;
+    let cachedHasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
+    function refreshViewportMetrics() {
+      cachedClientW = document.documentElement.clientWidth;
+      cachedHasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
+    }
+    window.addEventListener('resize', refreshViewportMetrics, { passive: true });
+    window.addEventListener('load', refreshViewportMetrics, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(refreshViewportMetrics).observe(document.documentElement);
+    }
+
     function updateScrollbarProximity(clientX, immediate) {
-      const clientW = document.documentElement.clientWidth;
-      const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
+      const clientW = cachedClientW;
+      const hasVerticalScrollbar = cachedHasVerticalScrollbar;
       const canUseNative = isFinePointerDevice() && !isBlackoutActive && hasVerticalScrollbar;
       const threshold = isNearScrollbar ? SCROLLBAR_EXIT_PX : SCROLLBAR_ENTER_PX;
       const nextNear = canUseNative && clientX >= clientW - threshold;

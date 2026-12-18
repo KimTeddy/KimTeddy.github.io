@@ -602,15 +602,19 @@
     }, delayMs);
   }
 
+  let scrollEvalRaf = 0;
   window.addEventListener('scroll', () => {
     if (state === 'acting') return;
-    // Immediately hide if user already fixed alignment or scrolled away while waiting
-    if (state === 'waiting' || state === 'entering') {
-      const info = evaluateAlignment();
-      if (!info.shouldShow) {
-        exitBear(false);
-        return;
-      }
+    // Batch waiting/entering alignment check via rAF to avoid per-event sync reflow
+    if ((state === 'waiting' || state === 'entering') && !scrollEvalRaf) {
+      scrollEvalRaf = requestAnimationFrame(() => {
+        scrollEvalRaf = 0;
+        if (state !== 'waiting' && state !== 'entering') return;
+        const info = evaluateAlignment();
+        if (!info.shouldShow) {
+          exitBear(false);
+        }
+      });
     }
     scheduleVisibilityCheck(220);
   }, { passive: true });

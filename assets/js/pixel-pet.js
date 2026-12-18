@@ -448,9 +448,15 @@ class PhysicsObject {
         }
 
         const prevGroundedCard = this.groundedCard;
-        const cards = this.dropThroughTimer > 0
-            ? []
-            : Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project, footer, .footer'));
+        let cards = [];
+        if (this.dropThroughTimer <= 0) {
+            const nowTs = performance.now();
+            if (!this._platformCards || nowTs - (this._platformCacheTime || 0) > 1500) {
+                this._platformCards = Array.from(document.querySelectorAll('.card, .stat-item, .tech-chip, .featured-project, footer, .footer'));
+                this._platformCacheTime = nowTs;
+            }
+            cards = this._platformCards;
+        }
         const petCenterX = this.x + this.width / 2;
         
         let bestGroundY = Infinity;
@@ -660,10 +666,10 @@ class PhysicsObject {
     }
 
     applyPosition() {
+        const docWidth = this.bubbleEl ? document.documentElement.clientWidth : 0;
         this.el.style.left = `${this.x}px`;
         this.el.style.top = `${this.y}px`;
         if (this.bubbleEl) {
-            const docWidth = document.documentElement.clientWidth;
             const s = this.groundScale || 1;
             const bubbleX = Math.max(36, Math.min(docWidth - 36, this.x + this.width / 2));
             const bubbleY = this.y + this.height * (1 - s) - 7;
@@ -1544,34 +1550,43 @@ class PixelPet extends PhysicsObject {
         this._tickRafId = requestAnimationFrame((t) => this.tick(t));
     }
 
-    updateAnimations() {
-        this.el.classList.remove(
-            'pixel-pet--idle', 'pixel-pet--walking', 'pixel-pet--jumping',
-            'pixel-pet--falling', 'pixel-pet--double-jump', 'pixel-pet--dashing', 'pixel-pet--hanging-subtitle', 'pixel-pet--chasing',
-            'pixel-pet--riding-balance', 'pixel-pet--riding-wave', 'pixel-pet--riding-spin', 'pixel-pet--riding-kick',
-            'pixel-pet--riding-ball-walk', 'pixel-pet--soccer-kick'
-        );
+    setAnimClass(cls) {
+        if (this._activeAnimClass === cls) return;
+        if (this._activeAnimClass) {
+            this.el.classList.remove(this._activeAnimClass);
+        } else {
+            this.el.classList.remove(
+                'pixel-pet--idle', 'pixel-pet--walking', 'pixel-pet--jumping',
+                'pixel-pet--falling', 'pixel-pet--double-jump', 'pixel-pet--dashing', 'pixel-pet--hanging-subtitle', 'pixel-pet--chasing',
+                'pixel-pet--riding-balance', 'pixel-pet--riding-wave', 'pixel-pet--riding-spin', 'pixel-pet--riding-kick',
+                'pixel-pet--riding-ball-walk', 'pixel-pet--soccer-kick'
+            );
+        }
+        this.el.classList.add(cls);
+        this._activeAnimClass = cls;
+    }
 
+    updateAnimations() {
         if (Math.abs(this.vx) > 0.1) {
             this.lastFaceDir = this.vx > 0 ? 1 : -1;
         }
 
         if (this.dashTimer > 0) {
-            this.el.classList.add('pixel-pet--dashing');
+            this.setAnimClass('pixel-pet--dashing');
             this.el.style.setProperty('--face-dir', this.dashDir || this.lastFaceDir);
             this.el.style.transform = '';
             return;
         }
 
         if (this.isHangingSubtitle) {
-            this.el.classList.add('pixel-pet--hanging-subtitle');
+            this.setAnimClass('pixel-pet--hanging-subtitle');
             this.el.style.transform = 'scaleX(1)';
             return;
         }
 
         // Riding the ball — circus tricks!
         if (this.isRidingBall && this.ballTrickState) {
-            this.el.classList.add('pixel-pet--riding-' + this.ballTrickState);
+            this.setAnimClass('pixel-pet--riding-' + this.ballTrickState);
             this.el.style.setProperty('--face-dir', this.ballFacingDir || 1);
             this.el.style.transform = '';
             return;
@@ -1579,15 +1594,15 @@ class PixelPet extends PhysicsObject {
 
         if (!this.isGrounded) {
             if (this.doubleJumpAnimTimer > 0) {
-                this.el.classList.add('pixel-pet--double-jump');
+                this.setAnimClass('pixel-pet--double-jump');
                 this.el.style.setProperty('--face-dir', this.lastFaceDir);
                 this.el.style.transform = '';
                 return;
             }
-            if (this.vy < 0) this.el.classList.add('pixel-pet--jumping');
-            else this.el.classList.add('pixel-pet--falling');
+            if (this.vy < 0) this.setAnimClass('pixel-pet--jumping');
+            else this.setAnimClass('pixel-pet--falling');
         } else if (this.soccerKicking) {
-            this.el.classList.add('pixel-pet--soccer-kick');
+            this.setAnimClass('pixel-pet--soccer-kick');
             // Face the kick direction
             if (Math.abs(this.vx) > 0.1) {
                 this.el.style.setProperty('--face-dir', this.vx > 0 ? 1 : -1);
@@ -1595,12 +1610,12 @@ class PixelPet extends PhysicsObject {
             }
             return;
         } else if (this.isChasingBall) {
-            this.el.classList.add('pixel-pet--chasing');
+            this.setAnimClass('pixel-pet--chasing');
         } else {
             if (Math.abs(this.vx) > 0.5) {
-                this.el.classList.add('pixel-pet--walking');
+                this.setAnimClass('pixel-pet--walking');
             } else {
-                this.el.classList.add('pixel-pet--idle');
+                this.setAnimClass('pixel-pet--idle');
             }
         }
 

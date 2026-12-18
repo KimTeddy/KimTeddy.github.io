@@ -16,6 +16,8 @@
   let windowHalfX = window.innerWidth / 2;
   let windowHalfY = window.innerHeight / 2;
   let scrollProgress = 0;
+  let lastTitleScroll = -1;
+  let titleOverlayEl = null;
   let contextLost = false;
   let contactRafId = 0;
 
@@ -331,11 +333,12 @@
       struct.rotation.z += 0.0002;
     });
 
-    // Handle Title Fade
-    const titleOverlay = document.querySelector('.contact-hud-title');
-    if (titleOverlay) {
-      titleOverlay.style.opacity = Math.max(0, 1 - scrollProgress * 3);
-      titleOverlay.style.transform = `translateX(-50%) translateY(${-scrollProgress * 200}px)`;
+    // Handle Title Fade (cached DOM ref + dirty check)
+    if (!titleOverlayEl) titleOverlayEl = document.querySelector('.contact-hud-title');
+    if (titleOverlayEl && scrollProgress !== lastTitleScroll) {
+      lastTitleScroll = scrollProgress;
+      titleOverlayEl.style.opacity = Math.max(0, 1 - scrollProgress * 3);
+      titleOverlayEl.style.transform = `translateX(-50%) translateY(${-scrollProgress * 200}px)`;
     }
 
     // Lavish Animations for Cards

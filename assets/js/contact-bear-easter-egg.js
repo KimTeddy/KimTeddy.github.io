@@ -162,18 +162,32 @@
     return m.remaining > Math.min(300, m.maxScroll * 0.24);
   }
 
-  function getFloorY() {
+  let cachedFooterEl = null;
+  let cachedFloorY = window.innerHeight - 8;
+  let floorDirty = true;
+
+  function refreshFloorY() {
+    floorDirty = false;
     const winH = window.innerHeight;
-    const footer =
-      document.querySelector('#footer-placeholder .footer') ||
-      document.getElementById('footer-placeholder');
-    if (footer) {
-      const rect = footer.getBoundingClientRect();
+    if (!cachedFooterEl || !cachedFooterEl.isConnected || !cachedFooterEl.classList.contains('footer')) {
+      cachedFooterEl =
+        document.querySelector('#footer-placeholder .footer') ||
+        document.getElementById('footer-placeholder');
+    }
+    if (cachedFooterEl) {
+      const rect = cachedFooterEl.getBoundingClientRect();
       if (rect.height > 10 && rect.top <= winH + 16) {
-        return Math.min(winH - 6, Math.max(BEAR_SIZE + 80, rect.top + 2));
+        cachedFloorY = Math.min(winH - 6, Math.max(BEAR_SIZE + 80, rect.top + 2));
+        return cachedFloorY;
       }
     }
-    return winH - 8;
+    cachedFloorY = winH - 8;
+    return cachedFloorY;
+  }
+
+  function getFloorY() {
+    if (floorDirty) return refreshFloorY();
+    return cachedFloorY;
   }
 
   function setDirection(dir) {
@@ -606,8 +620,19 @@
     }
   }
 
-  window.addEventListener('scroll', evaluateScroll, { passive: true });
-  window.addEventListener('resize', evaluateScroll, { passive: true });
+  let scrollEvalRaf = 0;
+  function scheduleEvaluateScroll() {
+    floorDirty = true;
+    if (scrollEvalRaf) return;
+    scrollEvalRaf = requestAnimationFrame(() => {
+      scrollEvalRaf = 0;
+      refreshFloorY();
+      evaluateScroll();
+    });
+  }
+
+  window.addEventListener('scroll', scheduleEvaluateScroll, { passive: true });
+  window.addEventListener('resize', scheduleEvaluateScroll, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

@@ -255,7 +255,7 @@
     position: fixed;
     bottom: 16px;
     left: 16px;
-    z-index: 10001;
+    z-index: var(--z-overlay);
     padding: 8px 14px;
     border-radius: 20px;
     border: 1px solid var(--border-subtle, rgba(255,255,255,0.15));

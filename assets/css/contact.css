@@ -143,7 +143,7 @@ body.light-mode .contact-card__icon.invert-light { filter: invert(1); }
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 1050;
+  z-index: var(--z-overlay);
   overflow: hidden;
 }
 

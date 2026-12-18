@@ -738,7 +738,6 @@
       panZ: cam.panZT
     };
     tvTour.active = true;
-    tvTour.playing = false;
 
     const targetYaw = -Math.PI * 0.5;
     const yawDiff = Math.atan2(Math.sin(targetYaw - cam.yaw), Math.cos(targetYaw - cam.yaw));

@@ -224,6 +224,7 @@
           ringPathEl.textContent = touchInteractEnabled ? '회전 중 · 끄기 · 회전 중 · ' : '3D 회전 · 3D 회전 · ';
         }
         if (touchInteractEnabled) {
+          if (introCamRunning) endIntroFlight();
           nudgeEl.classList.remove('visible');
           toggleBtn.classList.remove('is-nudging');
         }
@@ -269,7 +270,7 @@
           tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
         } else if (activeTouches.size === 2) {
           tapStart = null;
-          if (introCamRunning) introCamRunning = false;
+          if (introCamRunning) endIntroFlight();
           const pts = Array.from(activeTouches.values());
           twoFingerPrevDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
           twoFingerPrevMidX = (pts[0].x + pts[1].x) * 0.5;
@@ -436,10 +437,10 @@
     scene.add(ambientDust);
 
     // ── Reveal Scene (separate, for fullscreen intro) ──
+    // Note: revealRenderer owns its own WebGL context, so its PMREM environment
+    // map must be created on revealRenderer inside startReveal() rather than
+    // sharing studioEnvMap across contexts.
     revealScene = new THREE.Scene();
-    if (studioEnvMap) {
-      revealScene.environment = studioEnvMap;
-    }
     revealCamera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.01, 100);
     // Mobile: lightweight reveal lighting (PCB model only, no truss/stage lights)
     // PC: full lighting with truss and stage structures
@@ -997,6 +998,12 @@
       revealRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
 
+    // Generate context-local studio PMREM IBL on revealRenderer (WebGL render targets cannot be shared across contexts)
+    const revealEnvMap = createStudioEnvMap(revealRenderer);
+    if (revealEnvMap) {
+      revealScene.environment = revealEnvMap;
+    }
+
     // Precompile reveal shaders (skip on mobile — JIT compile is fast enough for simple scene)
     if (!isMobile) {
       revealRenderer.compile(revealScene, revealCamera);
@@ -1282,9 +1289,9 @@
       const raw = (t - T_FLY_START) / (T_FLY_END - T_FLY_START);
       const fp = easeInOutCubic(raw);
 
-      // Fade out the reveal canvas
+      // Fade out the reveal canvas (disable CSS transition so per-frame JS opacity isn't lagged)
+      state.canvas.style.transition = 'none';
       state.canvas.style.opacity = String(1 - fp);
-      state.canvas.style.transition = 'opacity 0.6s ease';
 
       // Model spins rapidly, shrinks, and falls out of view
       const time = t * 0.001;
@@ -1359,10 +1366,16 @@
       sweepLight = null;
     }
 
-    // Clean up reveal scene
+    // Clean up reveal scene & context-local PMREM environment
     if (revealModel && revealScene) {
       revealScene.remove(revealModel);
       revealModel = null;
+    }
+    if (revealScene && revealScene.environment) {
+      const rt = revealScene.environment.userData && revealScene.environment.userData._pmremRT;
+      if (rt) rt.dispose();
+      else revealScene.environment.dispose();
+      revealScene.environment = null;
     }
 
     // Dispose reveal renderer
@@ -1426,6 +1439,8 @@
   function endIntroFlight() {
     if (!introCamRunning) return;
     introCamRunning = false;
+    renderer.domElement.removeEventListener('pointerdown', endIntroFlight);
+    renderer.domElement.removeEventListener('wheel', endIntroFlight);
     controls.enabled = true;
     controls.update();
   }
@@ -1668,7 +1683,12 @@
       envScene.add(frontFill);
 
       const envRT = pmrem.fromScene(envScene, 0.035);
+      [topBox, leftStrip, rightRim, frontFill].forEach((m) => {
+        m.geometry.dispose();
+        m.material.dispose();
+      });
       pmrem.dispose();
+      envRT.texture.userData._pmremRT = envRT;
       return envRT.texture;
     } catch (_) {
       return null;

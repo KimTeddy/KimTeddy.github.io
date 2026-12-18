@@ -122,7 +122,7 @@ body.light-mode .contact-card:hover {
   width: 32px; height: 32px; flex-shrink: 0; object-fit: contain;
 }
 body.light-mode .contact-card__icon.invert-light { filter: invert(1); }
-.contact-card__text { font-size: var(--text-md); font-weight: var(--weight-bold); margin-bottom: 2px; }
+.contact-card__text { font-size: var(--text-base); font-weight: var(--weight-bold); margin-bottom: 2px; }
 .contact-card__sub { font-size: var(--text-xs); opacity: 0.7; }
 
 /* Scroll spacer to allow page scrolling */

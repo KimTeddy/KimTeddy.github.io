@@ -538,7 +538,7 @@ body.light-mode .strength-row:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--black);
+  color: #0a0a0f;
   font-size: 14px;
   position: relative;
   padding-left: 2px; /* Visual center for play icon */

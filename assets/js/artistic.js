@@ -29,11 +29,19 @@
   // 1. Magnetic Buttons
   function initMagneticElements() {
     if (prefersReducedMotion()) return;
+    if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      return;
+    }
     const magneticElements = document.querySelectorAll('.btn, .nav__link, .stat-item, .tech-chip');
     
     magneticElements.forEach(el => {
       let cachedRect = null;
+      let resetTransitionTimer = null;
       el.addEventListener('mouseenter', () => {
+        if (resetTransitionTimer) {
+          clearTimeout(resetTransitionTimer);
+          resetTransitionTimer = null;
+        }
         cachedRect = el.getBoundingClientRect();
       });
       el.addEventListener('mousemove', (e) => {
@@ -51,6 +59,11 @@
         cachedRect = null;
         el.style.transform = '';
         el.style.transition = 'transform 0.5s cubic-bezier(0.23, 1, 0.32, 1)';
+        if (resetTransitionTimer) clearTimeout(resetTransitionTimer);
+        resetTransitionTimer = setTimeout(() => {
+          resetTransitionTimer = null;
+          el.style.transition = '';
+        }, 520);
       });
     });
   }
@@ -492,7 +505,8 @@
       const threshold = isNearScrollbar ? SCROLLBAR_EXIT_PX : SCROLLBAR_ENTER_PX;
       const nextNear = canUseNative && clientX >= clientW - threshold;
 
-      document.documentElement.classList.toggle('scrollbar-active', hasVerticalScrollbar && clientX >= clientW - SCROLLBAR_ENTER_PX);
+      const bearOwnsScrollbar = document.documentElement.dataset.bearScrollbar === '1';
+      document.documentElement.classList.toggle('scrollbar-active', bearOwnsScrollbar || (hasVerticalScrollbar && clientX >= clientW - SCROLLBAR_ENTER_PX));
 
       if (nextNear !== isNearScrollbar) {
         isNearScrollbar = nextNear;
@@ -665,12 +679,17 @@
         return;
       }
 
-      launchBouncyBall(mouseVelX, mouseVelY);
+      if (!firstMove) {
+        launchBouncyBall(mouseVelX, mouseVelY);
+      }
     });
 
     document.addEventListener('mouseenter', (e) => {
+      if (performance.now() - lastTouchTime < 700) return;
       pointerExitedToScrollbar = false;
       isFalling = false;
+      cursor.classList.remove('is-touch-fading');
+      follower.classList.remove('is-touch-fading');
       mouseX = e.clientX;
       mouseY = e.clientY;
       const wasFirstMove = firstMove;
@@ -691,13 +710,17 @@
       if (isNearScrollbar && document.documentElement.scrollHeight <= window.innerHeight + 1) {
         pointerExitedToScrollbar = false;
         isNearScrollbar = false;
-        document.documentElement.classList.remove('scrollbar-active');
+        if (document.documentElement.dataset.bearScrollbar !== '1') {
+          document.documentElement.classList.remove('scrollbar-active');
+        }
         exitNativeCursor(false);
       }
     });
 
     window.addEventListener('blur', () => {
-      document.documentElement.classList.remove('scrollbar-active');
+      if (document.documentElement.dataset.bearScrollbar !== '1') {
+        document.documentElement.classList.remove('scrollbar-active');
+      }
       if (pointerExitedToScrollbar && !isFalling && !isBlackoutActive) {
         launchBouncyBall(mouseVelX, mouseVelY);
       }
@@ -709,6 +732,7 @@
     let isThemeWarningActive = false;
     
     document.addEventListener('mouseover', (e) => {
+      if (!(e.target instanceof Element)) return;
       const el = e.target.closest(interactiveSelector);
       if (el) {
         follower.classList.add('is-hovering');
@@ -717,7 +741,7 @@
         // Special label & hover-overload sequence for theme toggle (PC mouse only)
         if (el.classList.contains('theme-toggle')) {
           if (performance.now() - lastTouchTime < 700) return;
-          const enteredFromOutside = !e.relatedTarget || !e.relatedTarget.closest('.theme-toggle');
+          const enteredFromOutside = !(e.relatedTarget instanceof Element) || !e.relatedTarget.closest('.theme-toggle');
           if (!document.body.classList.contains('light-mode') && !isThemeWarningActive) {
             cursorLabel.textContent = '🕶️ 눈뽕 주의!';
             cursorLabel.classList.add('is-visible');
@@ -730,12 +754,14 @@
     });
 
     document.addEventListener('mouseout', (e) => {
+      if (!(e.target instanceof Element)) return;
       const el = e.target.closest(interactiveSelector);
       if (el) {
+        if (e.relatedTarget instanceof Element && el.contains(e.relatedTarget)) return;
         follower.classList.remove('is-hovering');
         cursor.classList.remove('is-hovering');
         if (el.classList.contains('theme-toggle')) {
-          const leftCompletely = !e.relatedTarget || !e.relatedTarget.closest('.theme-toggle');
+          const leftCompletely = !(e.relatedTarget instanceof Element) || !e.relatedTarget.closest('.theme-toggle');
           if (leftCompletely) {
             clearThemeHover();
             cursorLabel.classList.remove('is-visible');
@@ -834,6 +860,9 @@
     function triggerBreakerBlackout(originEl) {
       if (isBlackoutActive) return;
       isBlackoutActive = true;
+      isNearScrollbar = false;
+      pointerExitedToScrollbar = false;
+      exitNativeCursor(true);
       clearThemeHover();
       cursorLabel.classList.remove('is-visible');
 
@@ -929,6 +958,7 @@
         if (prefersReducedMotion() || !overlay.animate) {
           overlay.remove();
           isBlackoutActive = false;
+          if (!firstMove) updateScrollbarProximity(mouseX, true);
           if (originEl && typeof originEl.focus === 'function') originEl.focus();
           return;
         }
@@ -944,6 +974,7 @@
         ], { duration: 480, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
           overlay.remove();
           isBlackoutActive = false;
+          if (!firstMove) updateScrollbarProximity(mouseX, true);
         };
       }
 
@@ -998,6 +1029,14 @@
     let touchHoldEl = null;
     let touchHoldStart = null;
     let suppressNextThemeClick = false;
+    let suppressResetTimer = null;
+
+    function clearSuppressResetTimer() {
+      if (suppressResetTimer) {
+        clearTimeout(suppressResetTimer);
+        suppressResetTimer = null;
+      }
+    }
 
     function vibrateSafe(pattern) {
       try {
@@ -1015,7 +1054,7 @@
       mobileBadge.style.right = `${right}px`;
     }
 
-    function clearTouchHold() {
+    function clearTouchHold(resetSuppress) {
       touchHoldTimers.forEach(clearTimeout);
       touchHoldTimers = [];
       if (touchHoldEl) {
@@ -1027,6 +1066,10 @@
       touchHoldStart = null;
       mobileBadge.classList.remove('is-visible');
       mobileBadge.removeAttribute('data-stage');
+      if (resetSuppress) {
+        clearSuppressResetTimer();
+        suppressNextThemeClick = false;
+      }
     }
 
     function triggerMobileHoldStage(el, msg, stage, shakePx, vibPattern) {
@@ -1064,13 +1107,13 @@
     }
 
     document.addEventListener('touchstart', (e) => {
+      if (!(e.target instanceof Element)) return;
       const el = e.target.closest('.theme-toggle');
       if (!el || isBlackoutActive) return;
       const t = e.touches && e.touches[0];
       if (!t || e.touches.length > 1) return;
 
-      clearTouchHold();
-      suppressNextThemeClick = false;
+      clearTouchHold(true);
       touchHoldEl = el;
       touchHoldStart = { x: t.clientX, y: t.clientY };
 
@@ -1081,7 +1124,7 @@
         setTimeout(() => triggerMobileHoldStage(el, '🔥 쇼트 직전...', 'danger', 4, [24, 24, 34]), 1450),
         setTimeout(() => {
           triggerMobileHoldStage(el, '💥 차단기 떨어짐!', 'danger', 5, [48, 28, 76]);
-          clearTouchHold();
+          clearTouchHold(true);
           triggerBreakerBlackout(el);
         }, 1950)
       );
@@ -1091,40 +1134,50 @@
       if (!touchHoldEl || !touchHoldStart) return;
       const t = e.touches && e.touches[0];
       if (!t || Math.hypot(t.clientX - touchHoldStart.x, t.clientY - touchHoldStart.y) > 18) {
-        clearTouchHold();
+        clearTouchHold(true);
       }
     }, { passive: true });
 
     document.addEventListener('touchend', () => {
       if (touchHoldEl) {
-        clearTouchHold();
+        const shouldAutoClear = suppressNextThemeClick;
+        clearTouchHold(false);
+        if (shouldAutoClear) {
+          clearSuppressResetTimer();
+          suppressResetTimer = setTimeout(() => {
+            suppressResetTimer = null;
+            suppressNextThemeClick = false;
+          }, 450);
+        }
       }
     }, { passive: true });
 
     document.addEventListener('touchcancel', () => {
       if (touchHoldEl) {
-        clearTouchHold();
+        clearTouchHold(true);
       }
     }, { passive: true });
 
     document.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('.theme-toggle')) {
+      if (e.target instanceof Element && e.target.closest('.theme-toggle')) {
         e.preventDefault();
       }
     });
 
     // Special click handler for theme toggle (capture phase suppresses click after mobile long-press)
     document.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
       const el = e.target.closest('.theme-toggle');
       if (!el) return;
       if (suppressNextThemeClick) {
+        clearSuppressResetTimer();
         suppressNextThemeClick = false;
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
       }
       clearThemeHover();
-      clearTouchHold();
+      clearTouchHold(true);
       cursorLabel.classList.remove('is-visible');
       follower.classList.remove('is-hovering');
       cursor.classList.remove('is-hovering');
@@ -1246,48 +1299,51 @@
     transitionOverlay.className = 'transition-overlay';
     document.body.appendChild(transitionOverlay);
 
+    // Smooth entry fade-out only when arriving from an in-site page transition
+    try {
+      if (sessionStorage.getItem('teddy-page-transition') === '1') {
+        sessionStorage.removeItem('teddy-page-transition');
+        transitionOverlay.classList.add('is-active');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            transitionOverlay.classList.remove('is-active');
+          });
+        });
+      }
+    } catch (_) {}
+
     const links = document.querySelectorAll('a.stat-item, a.card, .card-overlay-link, .dashboard__view-all, .card__corner-link');
     
     links.forEach(link => {
       link.addEventListener('click', (e) => {
-        // Only trigger if it's a local link and not a new tab
-        const href = link.getAttribute('href');
-        if (href && !href.startsWith('http') && !e.metaKey && !e.ctrlKey) {
-          e.preventDefault();
-          
-          // Find the card parent if the link is a stat-item
-          const card = link.closest('.card, .stat-item');
-          if (card) {
-            card.classList.add('is-entering');
-          }
-          
-          const wrapper = document.querySelector('.page-wrapper');
-          wrapper.classList.add('is-exiting');
-          transitionOverlay.classList.add('is-active');
-          
-          setTimeout(() => {
-            window.location.href = href;
-          }, 450); // Faster transition to synchronize with browser loading
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (link.target === '_blank' || link.hasAttribute('download')) return;
+
+        const href = (link.getAttribute('href') || '').trim();
+        if (!href || href.startsWith('#') || /^(https?:|mailto:|tel:|javascript:)/i.test(href)) return;
+
+        e.preventDefault();
+        const card = link.closest('.card, .stat-item');
+        if (card) {
+          card.classList.add('is-entering');
         }
+        
+        const wrapper = document.querySelector('.page-wrapper');
+        if (wrapper) wrapper.classList.add('is-exiting');
+        transitionOverlay.classList.add('is-active');
+        try { sessionStorage.setItem('teddy-page-transition', '1'); } catch (_) {}
+        
+        setTimeout(() => {
+          window.location.href = href;
+        }, 450); // Faster transition to synchronize with browser loading
       });
     });
-    
-    // Entry animation on load
-    document.addEventListener('DOMContentLoaded', () => {
-      const overlay = document.querySelector('.transition-overlay');
-      if (overlay) {
-        overlay.style.transition = 'opacity 0.4s ease';
-        overlay.classList.add('is-active');
-        setTimeout(() => {
-          overlay.classList.remove('is-active');
-        }, 10);
-      }
-    });
 
-    // In animation on load (for back button)
+    // Restore visual state on back/forward cache navigation
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
-        document.querySelector('.page-wrapper').classList.remove('is-exiting');
+        const wrapper = document.querySelector('.page-wrapper');
+        if (wrapper) wrapper.classList.remove('is-exiting');
         document.querySelectorAll('.is-entering').forEach(el => el.classList.remove('is-entering'));
         transitionOverlay.classList.remove('is-active');
       }

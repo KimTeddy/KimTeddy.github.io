@@ -337,6 +337,16 @@
     });
   }
 
+  function setBearScrollbarActive(active) {
+    if (active) {
+      document.documentElement.dataset.bearScrollbar = '1';
+      document.documentElement.classList.add('scrollbar-active');
+    } else {
+      delete document.documentElement.dataset.bearScrollbar;
+      document.documentElement.classList.remove('scrollbar-active');
+    }
+  }
+
   // ── Dismiss cleanly off the bottom edge ──
   function exitBear(quickHop = false) {
     if (state === 'hidden' || state === 'exiting') return;
@@ -351,7 +361,7 @@
     actor.tabIndex = -1;
     bubble.classList.remove('is-shown');
     rail.classList.remove('is-active');
-    document.documentElement.classList.remove('scrollbar-active');
+    setBearScrollbarActive(false);
 
     const startX = bearX;
     const startY = bearY;
@@ -403,7 +413,7 @@
       cleanupInterrupts();
       if (cancelStep) cancelStep();
       rail.classList.remove('is-active');
-      document.documentElement.classList.remove('scrollbar-active');
+      setBearScrollbarActive(false);
       cooldownUntil = performance.now() + 2600;
       exitBear(false);
     };
@@ -466,7 +476,7 @@
       if (aborted) return;
 
       // Light up real browser scrollbar; only show virtual rail on touch devices with no native gutter
-      document.documentElement.classList.add('scrollbar-active');
+      setBearScrollbarActive(true);
       const startScrollY = window.scrollY;
       const startMetrics = getScrollbarMetrics(startScrollY);
       if (useVirtualRail) {
@@ -539,7 +549,7 @@
 
             // Step 5: Release scrollbar, hop inward & celebrate, then hop off screen!
             rail.classList.remove('is-active');
-            document.documentElement.classList.remove('scrollbar-active');
+            setBearScrollbarActive(false);
             cooldownUntil = performance.now() + 4500;
 
             const celebStartX = edgeX;

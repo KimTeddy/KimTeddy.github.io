@@ -98,7 +98,7 @@
         var iconKeys = Object.keys(icons).sort(function(a, b) { return b.length - a.length; });
         
         fetch('assets/data/experiences.yaml')
-          .then(function (r) { return r.text(); })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
           .then(function (result) {
             var expData = jsyaml.load(result);
             var container = document.getElementById('timeline-container');

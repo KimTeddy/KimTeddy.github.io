@@ -97,7 +97,7 @@
 
       var attempt = 0;
       function load() {
-        fetch('assets/data/projects.yaml').then(function (r) { return r.text() }).then(function (t) {
+        fetch('assets/data/projects.yaml').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (t) {
           var data = jsyaml.load(t);
           var container = document.getElementById('projects-container');
           var filterBar = document.getElementById('filter-bar');

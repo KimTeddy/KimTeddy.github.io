@@ -105,8 +105,12 @@
   // Bootstrap: load exhibit data, then build the hall
   // ─────────────────────────────────────────────────────────────
   fetch('assets/data/pcb-models.yaml')
-    .then(function (r) { return r.text(); })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
     .then(function (t) {
+      if (typeof jsyaml === 'undefined') throw new Error('js-yaml library unavailable');
       const data = jsyaml.load(t);
       const entries = (data && data.models) ? data.models : [];
       init(entries);
@@ -124,15 +128,23 @@
     scene.background = new THREE.Color(0x050509);
     scene.fog = new THREE.Fog(0x050509, HALL_R + 1, PILLAR_R * 2.3);
 
-    camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.05, PILLAR_R * 5);
+    camera = new THREE.PerspectiveCamera(45, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.05, PILLAR_R * 5);
     camera.position.set(0, HALL_R * 0.72, HALL_R + 4);
 
-    renderer = new THREE.WebGLRenderer({
-      antialias: !isLowEnd,
-      powerPreference: 'high-performance'
-    });
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isLowEnd,
+        powerPreference: 'high-performance'
+      });
+    } catch (err) {
+      console.error('[PCB Hall] WebGL init error:', err);
+      if (loadingEl) loadingEl.innerHTML = '<p>이 브라우저에서는 WebGL 3D 전시관을 표시할 수 없습니다.</p>';
+      return;
+    }
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, isLowEnd ? 1.25 : 2));
+
+    let hallEnvMap = null;
 
     // Handle GPU context loss gracefully
     let ctxNotice = null;
@@ -149,6 +161,13 @@
     }, false);
     renderer.domElement.addEventListener('webglcontextrestored', () => {
       contextLost = false;
+      if (hallEnvMap) {
+        const oldRt = hallEnvMap.userData && hallEnvMap.userData._pmremRT;
+        if (oldRt) oldRt.dispose();
+        else hallEnvMap.dispose();
+      }
+      hallEnvMap = createHallEnvMap(renderer);
+      if (hallEnvMap) scene.environment = hallEnvMap;
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
       startLoop();
     }, false);
@@ -162,7 +181,7 @@
     container.appendChild(renderer.domElement);
 
     // Procedural museum dome IBL — brings metallic vias, solder pads, pins & gold pedestal trim to life
-    const hallEnvMap = createHallEnvMap(renderer);
+    hallEnvMap = createHallEnvMap(renderer);
     if (hallEnvMap) {
       scene.environment = hallEnvMap;
     }
@@ -1364,7 +1383,12 @@
       envScene.add(rearRim);
 
       const envRT = pmrem.fromScene(envScene, 0.04);
+      [dome, leftPanel, rightPanel, rearRim].forEach((m) => {
+        m.geometry.dispose();
+        m.material.dispose();
+      });
       pmrem.dispose();
+      envRT.texture.userData._pmremRT = envRT;
       return envRT.texture;
     } catch (_) {
       return null;
@@ -1393,6 +1417,7 @@
   // ─────────────────────────────────────────────────────────────
   function onResize() {
     const w = container.clientWidth, h = container.clientHeight;
+    if (w <= 0 || h <= 0) return;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);

@@ -77,7 +77,7 @@
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
   function load(){
-    fetch('assets/data/seminars.yaml').then(function(r){return r.text()}).then(function(t){
+    fetch('assets/data/seminars.yaml').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(function(t){
       var data=jsyaml.load(t);
       var container=document.getElementById('seminars-container');
       container.innerHTML='';

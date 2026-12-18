@@ -31,7 +31,11 @@
   };
 
   // --- Feature Flags ---
-  const A3D = window.About3D || {};
+  const A3D = window.About3D;
+  if (!A3D || !A3D.SHADERS) {
+    stickyEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;color:var(--text-primary);font-family:var(--font-sans);">3D 스튜디오 리소스를 불러오지 못했습니다.</div>';
+    return;
+  }
   const {
     ENABLE_TV_MC_HOTBAR, CHAPTERS, FALLBACK_NODES, STAGE_Y, HOME_SCALE, ROOMS, VAC_PATH,
     makeBox, makeCylinder, makeDome, makeCurtain, persp, ortho, lookAt, mul4, inv4, hexToRgb,
@@ -47,25 +51,40 @@
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
+        const log = gl.getShaderInfoLog(sh) || 'Shader compile failed';
+        gl.deleteShader(sh);
+        throw new Error(log);
       }
       return sh;
     };
     const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    const vsObj = compile(gl.VERTEX_SHADER, vs);
+    const fsObj = compile(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, vsObj);
+    gl.attachShader(p, fsObj);
     gl.linkProgram(p);
+    gl.deleteShader(vsObj);
+    gl.deleteShader(fsObj);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(p) || 'Program link failed');
+      const log = gl.getProgramInfoLog(p) || 'Program link failed';
+      gl.deleteProgram(p);
+      throw new Error(log);
     }
     return p;
   }
 
-  const bgProg = mkProg(FULLSCREEN_VS, BG_FS);
-  const shadowProg = mkProg(SHADOW_VS, SHADOW_FS);
-  const instProg = mkProg(INST_VS, INST_FS);
-  const blurProg = mkProg(FULLSCREEN_VS, BLUR_FS);
-  const compProg = mkProg(FULLSCREEN_VS, COMP_FS);
+  let bgProg, shadowProg, instProg, blurProg, compProg;
+  try {
+    bgProg = mkProg(FULLSCREEN_VS, BG_FS);
+    shadowProg = mkProg(SHADOW_VS, SHADOW_FS);
+    instProg = mkProg(INST_VS, INST_FS);
+    blurProg = mkProg(FULLSCREEN_VS, BLUR_FS);
+    compProg = mkProg(FULLSCREEN_VS, COMP_FS);
+  } catch (err) {
+    console.error('[About 3D] Shader init error:', err);
+    stickyEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;color:var(--text-primary);font-family:var(--font-sans);">WebGL2 셰이더 초기화에 실패했습니다.</div>';
+    return;
+  }
 
   const uBgScroll = gl.getUniformLocation(bgProg, 'uScroll');
   const uBgLight = gl.getUniformLocation(bgProg, 'uLightMode');

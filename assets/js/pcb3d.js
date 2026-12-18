@@ -89,11 +89,18 @@
     scene = new THREE.Scene();
 
     camera = new THREE.PerspectiveCamera(
-      40, container.clientWidth / container.clientHeight, 0.005, 100
+      40, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.005, 100
     );
     camera.position.copy(homeCameraPos);
 
-    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile });
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile });
+    } catch (err) {
+      console.error('[PCB 3D] WebGL init error:', err);
+      if (loadingEl) loadingEl.style.display = 'none';
+      if (fallbackImg) fallbackImg.style.display = 'block';
+      return;
+    }
     renderer.setClearColor(0x000000, 0);
     renderer.setSize(container.clientWidth, container.clientHeight);
     let isSoftwareRenderer = false;
@@ -114,7 +121,7 @@
     container.appendChild(renderer.domElement);
 
     // ── Procedural Studio Softbox IBL (gives realistic metallic reflections on gold vias, solder pads, IC pins & USB-C shield) ──
-    const studioEnvMap = createStudioEnvMap(renderer);
+    let studioEnvMap = createStudioEnvMap(renderer);
     if (studioEnvMap) {
       scene.environment = studioEnvMap;
     }
@@ -135,6 +142,13 @@
     }, false);
     renderer.domElement.addEventListener('webglcontextrestored', () => {
       contextLost = false;
+      if (studioEnvMap) {
+        const oldRt = studioEnvMap.userData && studioEnvMap.userData._pmremRT;
+        if (oldRt) oldRt.dispose();
+        else studioEnvMap.dispose();
+      }
+      studioEnvMap = createStudioEnvMap(renderer);
+      if (studioEnvMap) scene.environment = studioEnvMap;
       if (fallbackImg) fallbackImg.style.display = 'none';
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
       if (isInView && revealComplete && !animationId) animate();
@@ -863,7 +877,7 @@
       const box = new THREE.Box3().setFromObject(originalScene);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
       const scale = 0.25 / maxDim; // PCB 본래 크기 유지
       originalScene.scale.setScalar(scale);
 
@@ -1484,7 +1498,7 @@
       }
     }
 
-    if (!camera || !renderer) return;
+    if (!camera || !renderer || container.clientWidth <= 0 || container.clientHeight <= 0) return;
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(container.clientWidth, container.clientHeight);

@@ -2,7 +2,16 @@
 
 (function() {
   const container = document.getElementById('contact-3d-container');
-  if (!container || typeof THREE === 'undefined' || typeof THREE.CSS3DRenderer === 'undefined') return;
+  const loaderEl = document.getElementById('contact-loading');
+  function dismissLoader() {
+    if (!loaderEl) return;
+    loaderEl.style.opacity = '0';
+    setTimeout(() => { loaderEl.style.display = 'none'; }, 500);
+  }
+  if (!container || typeof THREE === 'undefined' || typeof THREE.CSS3DRenderer === 'undefined') {
+    dismissLoader();
+    return;
+  }
 
   let isLightMode = document.body.classList.contains('light-mode');
   
@@ -23,8 +32,9 @@
   let lastFrameTime = 0;
   let letterTextures = [];
 
-  init();
-  startContactLoop();
+  if (init()) {
+    startContactLoop();
+  }
 
   function init() {
     // 1. WebGL Scene (for background particles)
@@ -38,8 +48,14 @@
     camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 2000);
     camera.position.z = 800;
 
-    // 4. WebGL Renderer
-    rendererWebGL = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // 4. WebGL Renderer (fall back cleanly to accessible #hud-elements grid if WebGL fails)
+    try {
+      rendererWebGL = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch (err) {
+      console.error('[Contact 3D] WebGL init error:', err);
+      dismissLoader();
+      return false;
+    }
     rendererWebGL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     rendererWebGL.setSize(window.innerWidth, window.innerHeight);
     rendererWebGL.domElement.style.position = 'absolute';
@@ -67,10 +83,10 @@
     createParticles();
     createMajesticBackground();
 
-    // 7. Contact Cards
+    // 7. Contact Cards (CSS3DObject moves cards out of fallback #hud-elements container)
     const hudEl = document.getElementById('hud-elements');
-    if (hudEl) hudEl.style.display = 'block'; // Make elements available
     createCards();
+    if (hudEl) hudEl.style.display = 'none';
 
     // 8. Event Listeners
     window.addEventListener('resize', onWindowResize, false);
@@ -94,11 +110,8 @@
     syncTheme();
 
     // Hide Loading Screen
-    const loader = document.getElementById('contact-loading');
-    if (loader) {
-      loader.style.opacity = '0';
-      setTimeout(() => loader.style.display = 'none', 800);
-    }
+    dismissLoader();
+    return true;
   }
 
   function drawLetterCanvas(canvas, letter) {

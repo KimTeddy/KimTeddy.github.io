@@ -1685,7 +1685,7 @@
   if (typeof IntersectionObserver !== 'undefined') {
     const io = new IntersectionObserver((entries) => {
       st.inView = entries[0].isIntersecting;
-      if (st.inView && !rafId) {
+      if (st.inView && !document.hidden && !contextLost && !rafId) {
         lastT = 0;
         rafId = requestAnimationFrame(tick);
       } else if (!st.inView && touchOrbitEnabled) {
@@ -1695,9 +1695,21 @@
     io.observe(section);
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else if (st.inView && !contextLost && !rafId) {
+      lastT = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+  });
+
   // --- 8. Main 4-Pass Real-Time Loop ---
   function tick(now) {
-    if (!st.inView || contextLost) {
+    if (!st.inView || contextLost || document.hidden) {
       rafId = 0;
       return;
     }

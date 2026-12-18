@@ -46,6 +46,9 @@
     (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
+  let contextLost = false;
+  let animRafId = 0;
+
   // ── Exhibit constants ──
   const PEDESTAL_TOP_Y = 1.41;     // top surface of pedestal
   const MODEL_Y = 2.05;            // resting height of exhibit center
@@ -136,6 +139,7 @@
     renderer.domElement.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       contextLost = true;
+      if (animRafId) { cancelAnimationFrame(animRafId); animRafId = 0; }
       if (!ctxNotice) {
         ctxNotice = document.createElement('div');
         ctxNotice.style.cssText = 'position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(10,12,20,0.82);color:#f3f7ff;font-size:14px;font-weight:600;backdrop-filter:blur(6px);';
@@ -146,6 +150,7 @@
     renderer.domElement.addEventListener('webglcontextrestored', () => {
       contextLost = false;
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
+      startLoop();
     }, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1090,25 +1095,45 @@
     });
   }
 
-  // Pause rendering while the hall is scrolled out of view
+  // Pause rendering while the hall is scrolled out of view or tab is hidden
   function initVisibilityPause() {
-    if (typeof IntersectionObserver === 'undefined') return;
-    new IntersectionObserver(function (entries) {
-      isInView = entries[0].isIntersecting;
-    }, { threshold: 0.02 }).observe(container);
+    if (typeof IntersectionObserver !== 'undefined') {
+      new IntersectionObserver(function (entries) {
+        isInView = entries[0].isIntersecting;
+        if (isInView) {
+          startLoop();
+        } else if (animRafId) {
+          cancelAnimationFrame(animRafId);
+          animRafId = 0;
+        }
+      }, { threshold: 0.02 }).observe(container);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (animRafId) { cancelAnimationFrame(animRafId); animRafId = 0; }
+      } else {
+        startLoop();
+      }
+    });
   }
 
   // ─────────────────────────────────────────────────────────────
   // Main loop
   // ─────────────────────────────────────────────────────────────
-  let contextLost = false;
   let perfFrames = 0;
   let perfAccum = 0;
   let dprDowngraded = false;
 
+  function startLoop() {
+    if (animRafId || !isInView || contextLost || document.hidden) return;
+    if (clock) lastT = clock.getElapsedTime();
+    animRafId = requestAnimationFrame(animate);
+  }
+
   function animate() {
-    requestAnimationFrame(animate);
-    if (!isInView || contextLost) return;
+    animRafId = 0;
+    if (!isInView || contextLost || document.hidden) return;
+    animRafId = requestAnimationFrame(animate);
 
     const t = clock.getElapsedTime();
     const rawDt = t - lastT;

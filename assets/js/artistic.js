@@ -278,11 +278,22 @@
     let lastTouchTime = 0;
 
     function startFollowerLoop() {
-      if (!followerRafId) {
+      if (!followerRafId && !document.hidden) {
         lastFrameTime = 0;
         followerRafId = requestAnimationFrame(animateFollower);
       }
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (followerRafId) {
+          cancelAnimationFrame(followerRafId);
+          followerRafId = 0;
+        }
+      } else if (isFalling || morphMode === 'to-native' || morphMode === 'to-circle') {
+        startFollowerLoop();
+      }
+    });
 
     function showTouchCursor(clientX, clientY, autoFade) {
       lastTouchTime = performance.now();
@@ -325,12 +336,17 @@
     // Expose cursor ball state globally for pixel-pet interaction
     window.__cursorBall = { x: 0, y: 0, vx: 0, vy: 0, isFalling: false, radius: 16,
       applyImpulse: function(dvx, dvy) {
-        if (isFalling) { velX += dvx; velY += dvy; }
+        if (isFalling) {
+          velX += dvx;
+          velY += dvy;
+          startFollowerLoop();
+        }
       }
     };
 
     function animateFollower(now) {
       followerRafId = 0;
+      if (document.hidden) return;
       if (!now) now = performance.now();
       const dtMs = lastFrameTime ? Math.min(now - lastFrameTime, 50) : 16.667;
       lastFrameTime = now;
@@ -439,12 +455,15 @@
         }
       }
 
-      // Pause loop when cursor has settled and is not falling or morphing (zero idle rAF wakeups on mobile)
+      // Pause loop when cursor or resting bouncy ball has settled (zero idle rAF wakeups)
       const isMorphing = morphMode === 'to-native' || morphMode === 'to-circle';
-      const isSettled = !isFalling && !isMorphing &&
-        Math.abs(mouseX - followerX) < 0.25 &&
-        Math.abs(mouseY - followerY) < 0.25;
-      if (!isSettled) {
+      const ballSettled = isFalling && velX === 0 && velY === 0 && followerY >= window.innerHeight - 16 - 1;
+      const isSettled = !isMorphing && (
+        isFalling
+          ? ballSettled
+          : (Math.abs(mouseX - followerX) < 0.25 && Math.abs(mouseY - followerY) < 0.25)
+      );
+      if (!isSettled && !document.hidden) {
         followerRafId = requestAnimationFrame(animateFollower);
       }
     }

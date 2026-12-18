@@ -1464,8 +1464,13 @@ class PixelPet extends PhysicsObject {
         };
 
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) stop();
-            else start();
+            if (document.hidden) {
+                stop();
+                this.stopTick();
+            } else {
+                start();
+                this.startTick();
+            }
         });
 
         start();
@@ -1509,7 +1514,26 @@ class PixelPet extends PhysicsObject {
         this.isGrounded = false;
     }
 
+    startTick() {
+        if (this._tickRafId || document.hidden) return;
+        this._lastFrameTime = 0;
+        this._tickRafId = requestAnimationFrame((t) => this.tick(t));
+    }
+
+    stopTick() {
+        if (this._tickRafId) {
+            cancelAnimationFrame(this._tickRafId);
+            this._tickRafId = 0;
+        }
+        this._lastFrameTime = 0;
+    }
+
     tick(now) {
+        this._tickRafId = 0;
+        if (document.hidden) {
+            this._lastFrameTime = 0;
+            return;
+        }
         if (!now) now = performance.now();
         const dtMs = this._lastFrameTime ? Math.min(now - this._lastFrameTime, 50) : 16.667;
         this._lastFrameTime = now;
@@ -1517,7 +1541,7 @@ class PixelPet extends PhysicsObject {
         this._dtSec = dtMs / 1000;
         this.update();
         this.updateAnimations();
-        requestAnimationFrame((t) => this.tick(t));
+        this._tickRafId = requestAnimationFrame((t) => this.tick(t));
     }
 
     updateAnimations() {

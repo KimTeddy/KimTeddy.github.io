@@ -17,9 +17,10 @@
   let windowHalfY = window.innerHeight / 2;
   let scrollProgress = 0;
   let contextLost = false;
+  let contactRafId = 0;
 
   init();
-  animate();
+  startContactLoop();
 
   function init() {
     // 1. WebGL Scene (for background particles)
@@ -290,8 +291,26 @@
     }
   }
 
+  function startContactLoop() {
+    if (!contactRafId && !document.hidden) {
+      contactRafId = requestAnimationFrame(animate);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (contactRafId) {
+        cancelAnimationFrame(contactRafId);
+        contactRafId = 0;
+      }
+    } else {
+      startContactLoop();
+    }
+  });
+
   function animate() {
-    requestAnimationFrame(animate);
+    contactRafId = 0;
+    if (document.hidden) return;
+    contactRafId = requestAnimationFrame(animate);
 
     const time = Date.now() * 0.001;
 

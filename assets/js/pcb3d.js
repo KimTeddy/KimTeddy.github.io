@@ -1495,8 +1495,21 @@
   var _perfFrameCount = 0;
   var _perfElapsedMs = 0;
   var _perfPrevNow = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+      _pcb3dLastTime = 0;
+      _perfPrevNow = 0;
+    } else if (isInView && revealComplete && !contextLost && !animationId) {
+      animate();
+    }
+  });
+
   function animate() {
-    if (!isInView || !revealComplete || contextLost) {
+    if (!isInView || !revealComplete || contextLost || document.hidden) {
       animationId = null;
       _pcb3dLastTime = 0;
       _perfPrevNow = 0;

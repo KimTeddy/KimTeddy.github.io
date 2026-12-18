@@ -14,6 +14,8 @@
 (function () {
   'use strict';
 
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
   const section = document.getElementById('home-iot');
   const stickyEl = section ? section.querySelector('.iot-studio__sticky') : null;
   if (!section || !stickyEl) return;

@@ -14,6 +14,7 @@
 (function () {
   'use strict';
 
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (!document.getElementById('contact-3d-container')) return;
 
   const BEAR_SIZE = 48;

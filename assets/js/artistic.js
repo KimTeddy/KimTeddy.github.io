@@ -23,8 +23,12 @@
     document.body.prepend(noise);
   }
 
+  const prefersReducedMotion = () =>
+    !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   // 1. Magnetic Buttons
   function initMagneticElements() {
+    if (prefersReducedMotion()) return;
     const magneticElements = document.querySelectorAll('.btn, .nav__link, .stat-item, .tech-chip');
     
     magneticElements.forEach(el => {
@@ -797,19 +801,26 @@
       clearThemeHover();
       cursorLabel.classList.remove('is-visible');
 
+      const reduced = prefersReducedMotion();
       playBreakerSfx('trip');
-      spawnBreakerSparks(originEl);
+      if (!reduced) {
+        spawnBreakerSparks(originEl);
 
-      // 1. CRT horizontal collapse flash (Web Animations API)
-      const crtFlash = document.createElement('div');
-      crtFlash.className = 'breaker-crt-flash';
-      document.body.appendChild(crtFlash);
-      crtFlash.animate([
-        { opacity: 0.92, transform: 'scaleY(1) scaleX(1)' },
-        { opacity: 0.95, transform: 'scaleY(0.008) scaleX(1)', offset: 0.45 },
-        { opacity: 0, transform: 'scaleY(0.004) scaleX(0.05)' }
-      ], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' })
-        .onfinish = () => crtFlash.remove();
+        // 1. CRT horizontal collapse flash (Web Animations API)
+        const crtFlash = document.createElement('div');
+        crtFlash.className = 'breaker-crt-flash';
+        document.body.appendChild(crtFlash);
+        if (crtFlash.animate) {
+          crtFlash.animate([
+            { opacity: 0.92, transform: 'scaleY(1) scaleX(1)' },
+            { opacity: 0.95, transform: 'scaleY(0.008) scaleX(1)', offset: 0.45 },
+            { opacity: 0, transform: 'scaleY(0.004) scaleX(0.05)' }
+          ], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' })
+            .onfinish = () => crtFlash.remove();
+        } else {
+          crtFlash.remove();
+        }
+      }
 
       // 2. Interactive Flashlight Blackout Overlay + Breaker HUD
       const isTouchPointer = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
@@ -821,6 +832,9 @@
 
       const overlay = document.createElement('div');
       overlay.className = 'breaker-blackout';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', '차단기 복구 안내');
       overlay.style.setProperty('--fx', `${initFx}px`);
       overlay.style.setProperty('--fy', `${initFy}px`);
       overlay.innerHTML = `
@@ -833,7 +847,9 @@
       `;
       document.body.appendChild(overlay);
 
-      overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, fill: 'forwards' });
+      if (!reduced && overlay.animate) {
+        overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, fill: 'forwards' });
+      }
 
       const onMove = (ev) => {
         overlay.style.setProperty('--fx', `${ev.clientX}px`);
@@ -845,9 +861,13 @@
         overlay.style.setProperty('--fx', `${t.clientX}px`);
         overlay.style.setProperty('--fy', `${t.clientY}px`);
       };
+      const onKeyDown = (ev) => {
+        if (ev.key === 'Escape') restorePower();
+      };
       window.addEventListener('pointerdown', onMove, { passive: true });
       window.addEventListener('pointermove', onMove, { passive: true });
       window.addEventListener('touchmove', onTouchMoveFlash, { passive: true });
+      window.addEventListener('keydown', onKeyDown);
 
       let remaining = 6;
       const countdownEl = overlay.querySelector('#breaker-countdown');
@@ -867,7 +887,15 @@
         window.removeEventListener('pointerdown', onMove);
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('touchmove', onTouchMoveFlash);
+        window.removeEventListener('keydown', onKeyDown);
         playBreakerSfx('restore');
+
+        if (prefersReducedMotion() || !overlay.animate) {
+          overlay.remove();
+          isBlackoutActive = false;
+          if (originEl && typeof originEl.focus === 'function') originEl.focus();
+          return;
+        }
 
         // Fluorescent / LED power-on flicker recovery
         overlay.animate([
@@ -886,6 +914,7 @@
       const resetBtn = overlay.querySelector('.breaker-hud__btn');
       if (resetBtn) {
         resetBtn.addEventListener('click', restorePower, { once: true });
+        resetBtn.focus();
       }
     }
 
@@ -900,7 +929,7 @@
       cursorLabel.textContent = msg;
       cursorLabel.classList.add('is-visible');
 
-      if (el.animate) {
+      if (!prefersReducedMotion() && el.animate) {
         el.animate([
           { transform: 'translateX(0)' },
           { transform: `translateX(-${shakePx}px) rotate(-8deg)` },
@@ -1068,6 +1097,7 @@
 
   // 4. Card Tilt Effect (Smoothed & Sync with Shine)
   function initCardTilt() {
+    if (prefersReducedMotion()) return;
     // Skip on touch-primary devices (no hover tilt, avoids overwriting mobile animations)
     if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       return;
@@ -1175,6 +1205,7 @@
 
   // 5. Page Transitions
   function initPageTransitions() {
+    if (prefersReducedMotion()) return;
     const transitionOverlay = document.createElement('div');
     transitionOverlay.className = 'transition-overlay';
     document.body.appendChild(transitionOverlay);

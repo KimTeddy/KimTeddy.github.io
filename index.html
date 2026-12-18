@@ -509,6 +509,10 @@
           { lang: "Python", cm: "#", tpl: '<span class="cm"># Python</span>\n<span class="fn">print</span>(<span class="str">"{s}"</span>)' },
           { lang: "Java", cm: "//", tpl: '<span class="cm">// Java</span>\n<span class="kw">System</span>.<span class="fn">out.println</span>(<span class="str">"{s}"</span>);' }
         ];
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          el.innerHTML = languages[0].tpl.replace('{s}', sentences[0]);
+          return;
+        }
         let si = 0, ci = 0, deleting = false, output = '';
         let lang = languages[Math.floor(Math.random() * languages.length)];
         const cursor = '<span class="cursor"></span>';
@@ -606,6 +610,10 @@
       function animateCountUp(el) {
         const target = parseInt(el.getAttribute('data-count'), 10);
         const suffix = el.getAttribute('data-suffix') || '';
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          el.textContent = target + suffix;
+          return;
+        }
         const duration = 1500;
         const startTime = performance.now();
 

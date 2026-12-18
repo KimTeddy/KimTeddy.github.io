@@ -23,7 +23,7 @@
   var saveData = !!(navigator.connection && navigator.connection.saveData);
   var manualOnly = reduceMotion || saveData;
 
-  function attachSources(video) {
+  function attachSources(video, shouldLoad) {
     if (video.dataset.lazyLoaded) return;
     video.dataset.lazyLoaded = '1';
     var sources = video.querySelectorAll('source[data-src]');
@@ -31,7 +31,7 @@
       sources[i].src = sources[i].dataset.src;
       sources[i].removeAttribute('data-src');
     }
-    video.load();
+    if (shouldLoad !== false) video.load();
   }
 
   function play(video) {
@@ -39,14 +39,15 @@
     if (p && typeof p.catch === 'function') p.catch(function () { /* 자동재생 차단 시 poster 유지 */ });
   }
 
-  // 수동 재생 모드: 컨트롤을 노출하고, 사용자가 재생을 누를 때 처음 로드한다
+  // 수동 재생 모드: preload="none"을 유지한 채 source를 연결해 네이티브 재생 버튼이 정상 동작하도록 한다
   function setupManual(video) {
     if (video.dataset.lazyInit) return;
     video.dataset.lazyInit = '1';
+    video.autoplay = false;
+    video.removeAttribute('autoplay');
+    video.preload = 'none';
     video.controls = true;
-    video.addEventListener('play', function () {
-      if (!video.dataset.lazyLoaded) { attachSources(video); play(video); }
-    }, { once: true });
+    attachSources(video, false);
   }
 
   var observer = null;
@@ -55,13 +56,32 @@
       entries.forEach(function (entry) {
         var video = entry.target;
         if (entry.isIntersecting) {
-          attachSources(video);
-          play(video);
-        } else if (video.dataset.lazyLoaded && !video.paused) {
-          video.pause();
+          video.dataset.lazyInView = '1';
+          if (!document.hidden) {
+            attachSources(video, true);
+            play(video);
+          }
+        } else {
+          video.dataset.lazyInView = '';
+          if (video.dataset.lazyLoaded && !video.paused) {
+            video.pause();
+          }
         }
       });
     }, { rootMargin: '200px 0px', threshold: 0 });
+
+    document.addEventListener('visibilitychange', function () {
+      var videos = document.querySelectorAll(SELECTOR);
+      for (var i = 0; i < videos.length; i++) {
+        var v = videos[i];
+        if (document.hidden) {
+          if (v.dataset.lazyLoaded && !v.paused) v.pause();
+        } else if (v.dataset.lazyInView === '1') {
+          attachSources(v, true);
+          play(v);
+        }
+      }
+    });
   }
 
   function init(root) {

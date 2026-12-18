@@ -1600,6 +1600,7 @@ class PixelPet extends PhysicsObject {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // Only run if we are on a page with cards (primarily index)
     // AND ensure we don't have a pet already
     if ((document.querySelector('.bento-grid') || document.querySelector('.card')) && !document.querySelector('.pixel-pet')) {

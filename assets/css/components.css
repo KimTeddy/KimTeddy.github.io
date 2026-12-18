@@ -34,7 +34,7 @@ body.light-mode .nav {
   font-family: var(--font-mono);
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
-  color: var(--accent-primary);
+  color: var(--text-accent);
   letter-spacing: -0.02em;
   display: flex;
   align-items: center;
@@ -384,13 +384,19 @@ body.light-mode .nav {
 .badge--accent {
   background: var(--accent-glow);
   border-color: var(--border-accent);
-  color: var(--accent-primary);
+  color: var(--text-accent);
 }
 
 .badge--award {
   background: rgba(251, 191, 36, 0.1);
   border-color: rgba(251, 191, 36, 0.3);
   color: #fbbf24;
+}
+
+body.light-mode .badge--award {
+  background: rgba(180, 83, 9, 0.1);
+  border-color: rgba(180, 83, 9, 0.3);
+  color: #92400e;
 }
 
 /* ── Buttons ── */
@@ -408,7 +414,7 @@ body.light-mode .nav {
 
 .btn--primary {
   background: var(--accent-primary);
-  color: var(--bg-primary);
+  color: var(--accent-ink);
 }
 
 .btn--primary:hover {
@@ -492,7 +498,7 @@ body.light-mode .nav {
 .stat__number {
   font-size: var(--text-4xl);
   font-weight: var(--weight-extrabold);
-  color: var(--accent-primary);
+  color: var(--text-accent);
   line-height: 1;
 }
 
@@ -622,7 +628,7 @@ body.light-mode .footer__socials img.invert-light {
 
 .back-to-top:hover {
   background: var(--accent-primary);
-  color: var(--bg-primary);
+  color: var(--accent-ink);
   border-color: var(--accent-primary);
   transform: translateY(-4px);
 }

@@ -22,7 +22,7 @@
 
 .about-hero__role {
   font-size: var(--text-xl);
-  color: var(--accent-primary);
+  color: var(--text-accent);
   font-family: var(--font-mono);
   margin-bottom: var(--space-6);
 }
@@ -240,6 +240,11 @@ body.light-mode .strength-row:hover {
   font-style: italic;
 }
 
+body.light-mode .about-code .kw { color: #7c3aed; }
+body.light-mode .about-code .fn { color: #1d4ed8; }
+body.light-mode .about-code .str { color: #15803d; }
+body.light-mode .about-code .cm { color: #525266; }
+
 @keyframes blink {
   50% {
     opacity: 0;
@@ -437,7 +442,7 @@ body.light-mode .strength-row:hover {
 .btn--glass:hover {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
-  color: var(--bg-primary);
+  color: var(--accent-ink);
 }
 
 @media(max-width:1024px) {

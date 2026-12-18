@@ -15,6 +15,19 @@
   const container = document.getElementById('pcb-hall-container');
   if (!container) return;
 
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeUrl(u) {
+    const s = String(u == null ? '' : u).replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) || /^(\/\/|\\)/.test(s)) return '';
+    return s;
+  }
+
   const loadingEl = document.getElementById('pcb-hall-loading');
   const curtainEl = document.getElementById('pcb-hall-curtain');
   const infoEl = document.getElementById('pcb-exhibit-info');
@@ -973,20 +986,24 @@
     }
     const entry = pedestals[currentIndex].entry;
     let html = '';
-    if (entry.year) html += '<p class="pcb-exhibit-info__year">EXHIBIT ' + String(currentIndex + 1).padStart(2, '0') + ' / ' + String(pedestals.length).padStart(2, '0') + ' — ' + entry.year + '</p>';
+    if (entry.year) html += '<p class="pcb-exhibit-info__year">EXHIBIT ' + String(currentIndex + 1).padStart(2, '0') + ' / ' + String(pedestals.length).padStart(2, '0') + ' — ' + esc(entry.year) + '</p>';
     else html += '<p class="pcb-exhibit-info__year">EXHIBIT ' + String(currentIndex + 1).padStart(2, '0') + ' / ' + String(pedestals.length).padStart(2, '0') + '</p>';
-    html += '<h2 class="pcb-exhibit-info__title">' + entry.title + '</h2>';
-    if (entry.subtitle) html += '<p class="pcb-exhibit-info__subtitle">' + entry.subtitle + '</p>';
-    if (entry.description) html += '<p class="pcb-exhibit-info__desc">' + entry.description + '</p>';
+    html += '<h2 class="pcb-exhibit-info__title">' + esc(entry.title) + '</h2>';
+    if (entry.subtitle) html += '<p class="pcb-exhibit-info__subtitle">' + esc(entry.subtitle) + '</p>';
+    if (entry.description) html += '<p class="pcb-exhibit-info__desc">' + esc(entry.description).replace(/&lt;br\s*\/?&gt;/gi, '<br>') + '</p>';
     html += '<div class="pcb-exhibit-info__tags">';
-    (entry.tags || []).forEach(function (tag) { html += '<span class="badge badge--accent">' + tag + '</span>'; });
+    (entry.tags || []).forEach(function (tag) { html += '<span class="badge badge--accent">' + esc(tag) + '</span>'; });
     html += '</div>';
     html += '<div class="pcb-exhibit-info__actions">';
     if (entry.links) {
-      if (entry.links.page) html += '<a href="' + entry.links.page + '" class="btn btn--primary">상세 보기 →</a>';
-      if (entry.links.github) html += '<a href="' + entry.links.github + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">GitHub</a>';
-      if (entry.links.youtube) html += '<a href="' + entry.links.youtube + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">YouTube</a>';
-      if (entry.links.blog) html += '<a href="' + entry.links.blog + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">Blog</a>';
+      const pageUrl = safeUrl(entry.links.page);
+      const ghUrl = safeUrl(entry.links.github);
+      const ytUrl = safeUrl(entry.links.youtube);
+      const blogUrl = safeUrl(entry.links.blog);
+      if (pageUrl) html += '<a href="' + esc(pageUrl) + '" class="btn btn--primary">상세 보기 →</a>';
+      if (ghUrl) html += '<a href="' + esc(ghUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">GitHub</a>';
+      if (ytUrl) html += '<a href="' + esc(ytUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">YouTube</a>';
+      if (blogUrl) html += '<a href="' + esc(blogUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">Blog</a>';
     }
     html += '</div>';
     infoEl.innerHTML = html;

@@ -19,6 +19,16 @@
   }
 
   const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const safeUrl = (u) => {
+    const s = String(u == null ? '' : u).replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) || /^(\/\/|\\)/.test(s)) return '';
+    return s;
+  };
 
   // --- Feature Flags ---
   const A3D = window.About3D || {};
@@ -422,7 +432,7 @@
           <div class="ha-entity__left">
             <span class="ha-entity__bulb">${icon}</span>
             <div style="min-width:0">
-              <div class="ha-entity__name">${n.name}</div>
+              <div class="ha-entity__name">${esc(n.name)}</div>
               <div class="ha-entity__state">${n.active ? 'ON · 점등' : 'OFF · 소등'}</div>
             </div>
           </div>
@@ -629,7 +639,7 @@
     try {
       tvIframeEl.contentWindow.postMessage(
         JSON.stringify({ event: 'command', func, args }),
-        '*'
+        'https://www.youtube.com'
       );
     } catch (_) { /* ignore */ }
   }
@@ -904,8 +914,9 @@
       const n = st.selectedHome;
       mobileTitleEl.textContent = n.name;
       mobileDescEl.textContent = n.desc;
-      if (n.link) {
-        mobileLinkEl.href = n.link;
+      const mobileSafeLink = safeUrl(n.link);
+      if (mobileSafeLink) {
+        mobileLinkEl.href = mobileSafeLink;
         mobileLinkEl.textContent = '제작 블로그 ↗';
         mobileLinkEl.hidden = false;
         mobileHintEl.textContent = '한 번 더 탭하면 이동';
@@ -1247,8 +1258,9 @@
         }
         updateMobileCard();
         // Desktop mouse: 1-click opens blog directly. Mobile/touch: 1st tap previews card, 2nd tap opens blog.
-        if (n.link && (!isTouchTap || alreadySelected)) {
-          window.open(n.link, '_blank', 'noopener,noreferrer');
+        const clickSafeLink = safeUrl(n.link);
+        if (clickSafeLink && (!isTouchTap || alreadySelected)) {
+          window.open(clickSafeLink, '_blank', 'noopener,noreferrer');
         }
       } else if (hub) {
         st.selectedHome = null;
@@ -1764,8 +1776,9 @@
           insK.textContent = st.hovHome ? 'SMART HOME NODE // RAYCAST' : 'SELECTED DEVICE // ONLINE';
           insV.textContent = `${activeNode.name} [${activeNode.active ? 'ON' : 'STANDBY'}]`;
           insS.textContent = activeNode.desc;
-          if (activeNode.link) {
-            insLink.href = activeNode.link;
+          const insSafeLink = safeUrl(activeNode.link);
+          if (insSafeLink) {
+            insLink.href = insSafeLink;
             insLink.textContent = '블로그 글 보기 ↗';
             insLink.hidden = false;
           } else {

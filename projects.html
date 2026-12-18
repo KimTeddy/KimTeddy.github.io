@@ -76,6 +76,24 @@
   <script src="assets/js/lazy-video.js"></script>
   <script>
     (function () {
+      function esc(v) {
+        return String(v == null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function escWithNums(v) {
+        return String(v == null ? '' : v).split(/(\d+)/).map(function (part, idx) {
+          return idx % 2 === 1 ? '<span class="num">' + part + '</span>' : esc(part);
+        }).join('');
+      }
+      function safeUrl(u) {
+        var s = String(u == null ? '' : u).replace(/[\u0000-\u001F\u007F]/g, '').trim();
+        if (!s) return '';
+        if (/^https?:\/\//i.test(s)) return s;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) || /^(\/\/|\\)/.test(s)) return '';
+        return s;
+      }
+
       var attempt = 0;
       function load() {
         fetch('assets/data/projects.yaml').then(function (r) { return r.text() }).then(function (t) {
@@ -89,7 +107,7 @@
             categories.add(group.year);
             var title = document.createElement('h3');
             title.className = 'year-group-title';
-            title.innerHTML = group.year.replace(/(\d+)/g, '<span class="num">$1</span>');
+            title.innerHTML = escWithNums(group.year);
             title.setAttribute('data-category', group.year);
             title.setAttribute('data-animate', 'fade-up');
             container.appendChild(title);
@@ -99,54 +117,64 @@
             grid.setAttribute('data-category', group.year);
 
             group.projects.forEach(function (p) {
+              var pageUrl = p.links ? safeUrl(p.links.page) : '';
               var card = document.createElement('div');
-              card.className = 'card project-card' + (p.links && p.links.page ? ' project-card--linked' : '');
+              card.className = 'card project-card' + (pageUrl ? ' project-card--linked' : '');
               card.setAttribute('data-animate', 'fade-up');
               
               // Card Click Handler
-              if (p.links && p.links.page) {
+              if (pageUrl) {
                 card.style.cursor = 'pointer';
                 card.addEventListener('click', function(e) {
                   // Don't navigate if clicking on specific link icons
                   if (e.target.closest('.link-icons a')) return;
-                  window.location.href = p.links.page;
+                  window.location.href = pageUrl;
                 });
               }
 
               var html = '';
-              if (p.image) {
-                if (/\.mp4$/i.test(p.image)) {
-                  var base = p.image.replace(/\.mp4$/i, '');
-                  html += '<video class="card__image" data-lazy-video muted loop playsinline preload="none" poster="' + base + '.jpg" aria-label="' + p.title + '">'
-                    + '<source data-src="' + base + '.webm" type="video/webm">'
-                    + '<source data-src="' + base + '.mp4" type="video/mp4">'
+              var imgUrl = safeUrl(p.image);
+              if (imgUrl) {
+                if (/\.mp4$/i.test(imgUrl)) {
+                  var base = imgUrl.replace(/\.mp4$/i, '');
+                  html += '<video class="card__image" data-lazy-video muted loop playsinline preload="none" poster="' + esc(base) + '.jpg" aria-label="' + esc(p.title) + '">'
+                    + '<source data-src="' + esc(base) + '.webm" type="video/webm">'
+                    + '<source data-src="' + esc(base) + '.mp4" type="video/mp4">'
                     + '</video>';
                 } else {
-                  html += '<img src="' + p.image + '" alt="' + p.title + '" class="card__image" loading="lazy" decoding="async">';
+                  html += '<img src="' + esc(imgUrl) + '" alt="' + esc(p.title) + '" class="card__image" loading="lazy" decoding="async">';
                 }
               }
-              html += '<h3 class="card__title">' + p.title + '</h3>';
-              html += '<p class="card__desc">' + p.description + '</p>';
+              html += '<h3 class="card__title">' + esc(p.title) + '</h3>';
+              html += '<p class="card__desc">' + esc(p.description) + '</p>';
               if (p.role) {
-                var roleContent = (p.role === "개인 프로젝트") ? p.role : '<span class="role-label">담당 업무</span> ' + p.role;
-                html += '<p class="project-card__role"><strong>[' + p.team + ']</strong> ' + roleContent + '</p>';
+                var roleContent = (p.role === "개인 프로젝트") ? esc(p.role) : '<span class="role-label">담당 업무</span> ' + esc(p.role);
+                html += '<p class="project-card__role"><strong>[' + esc(p.team) + ']</strong> ' + roleContent + '</p>';
               } else {
-                html += '<p class="project-card__role"><strong>[' + p.team + ']</strong></p>';
+                html += '<p class="project-card__role"><strong>[' + esc(p.team) + ']</strong></p>';
               }
               if (p.tags) {
                 html += '<div class="project-card__tags">';
-                p.tags.forEach(function (tag) { html += '<span class="badge">' + tag + '</span>'; });
+                p.tags.forEach(function (tag) { html += '<span class="badge">' + esc(tag) + '</span>'; });
                 html += '</div>';
               }
               html += '<div class="project-card__footer">';
-              html += '<span class="project-card__duration">' + p.duration.replace(/(\d+)/g, '<span class="num">$1</span>') + '</span>';
+              html += '<span class="project-card__duration">' + escWithNums(p.duration) + '</span>';
               html += '<div class="link-icons">';
               if (p.links) {
-                if (p.links.github) html += '<a href="' + p.links.github + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/github-mark-white.svg" alt="GitHub" class="invert-light"></a>';
-                if (p.links.youtube) html += '<a href="' + p.links.youtube + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/youtubeicon.png" alt="YouTube"></a>';
-                if (p.links.blog) html += '<a href="' + p.links.blog + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/naverblog.svg" alt="Naver Blog"></a>';
-                if (p.links.to) html += '<a href="' + p.links.to + '"><img src="assets/images/site/TeddyElectronics.ico" alt="TeddyElectronics"></a>';
-                if (p.links.other) html += '<a href="' + p.links.other + '" class="btn--icon" style="font-size:var(--text-xs);width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--bg-glass);border:1px solid var(--border-subtle);border-radius:var(--radius-sm)">🔗</a>';
+                var ghUrl = safeUrl(p.links.github);
+                var ytUrl = safeUrl(p.links.youtube);
+                var blogUrl = safeUrl(p.links.blog);
+                var toUrl = safeUrl(p.links.to);
+                var otherUrl = safeUrl(p.links.other);
+                if (ghUrl) html += '<a href="' + esc(ghUrl) + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/github-mark-white.svg" alt="GitHub" class="invert-light"></a>';
+                if (ytUrl) html += '<a href="' + esc(ytUrl) + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/youtubeicon.png" alt="YouTube"></a>';
+                if (blogUrl) html += '<a href="' + esc(blogUrl) + '" target="_blank" rel="noopener noreferrer"><img src="assets/images/logos/naverblog.svg" alt="Naver Blog"></a>';
+                if (toUrl) html += '<a href="' + esc(toUrl) + '"><img src="assets/images/site/TeddyElectronics.ico" alt="TeddyElectronics"></a>';
+                if (otherUrl) {
+                  var otherExt = /^https?:\/\//i.test(otherUrl) ? ' target="_blank" rel="noopener noreferrer"' : '';
+                  html += '<a href="' + esc(otherUrl) + '"' + otherExt + ' class="btn--icon" style="font-size:var(--text-xs);width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--bg-glass);border:1px solid var(--border-subtle);border-radius:var(--radius-sm)">🔗</a>';
+                }
               }
               html += '</div></div>';
               card.innerHTML = html;
@@ -160,7 +188,7 @@
             var btn = document.createElement('button');
             btn.className = 'filter-btn';
             btn.setAttribute('data-filter', cat);
-            btn.innerHTML = cat.replace(/(\d+)/g, '<span class="num">$1</span>');
+            btn.innerHTML = escWithNums(cat);
             filterBar.appendChild(btn);
           });
 

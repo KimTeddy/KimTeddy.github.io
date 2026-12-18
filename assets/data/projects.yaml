@@ -233,7 +233,7 @@ projects:
   - year: "IoT"
     projects:
       - title: "Home IoT 조명 Scene 자동화 시스템"
-        description: "Home Assistant에서 ESP8266, ESPHome, Node-RED를 활용한 시간, 인원에 따른 &lt;Home IoT 조명 Scene 자동화 시스템&gt;"
+        description: "Home Assistant에서 ESP8266, ESPHome, Node-RED를 활용한 시간, 인원에 따른 <Home IoT 조명 Scene 자동화 시스템>"
         team: "KimTeddy"
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2021/autolighting.jpg"
@@ -244,7 +244,7 @@ projects:
           to: "about.html#home-iot"
 
       - title: "IoT 5 ~ 12V LED 조명 제어 PCB (Ver.1~4)"
-        description: "ESP-01과 NMOS를 활용한 &lt;IoT 5 ~ 12V LED 조명 제어 PCB&gt; 설계 Ver.1~4"
+        description: "ESP-01과 NMOS를 활용한 <IoT 5 ~ 12V LED 조명 제어 PCB> 설계 Ver.1~4"
         team: "KimTeddy"
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2021/pcb.jpg"
@@ -254,7 +254,7 @@ projects:
           blog: "https://blog.naver.com/teddy_02/223019402838"
 
       - title: "거실 라이트쇼"
-        description: "ESP8266, WLED, Neopixel, SMPS를 활용한 &lt;거실 라이트쇼&gt;"
+        description: "ESP8266, WLED, Neopixel, SMPS를 활용한 <거실 라이트쇼>"
         team: "KimTeddy"
         role: "개인 프로젝트"
         image: "assets/images/sections/projects/2023/lightshow.jpg"

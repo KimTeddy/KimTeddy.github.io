@@ -81,6 +81,17 @@
         "발표 및 시연": "🎤", "논문(학술대회)": "📝"
       };
 
+      function esc(v) {
+        return String(v == null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function escWithNums(v) {
+        return String(v == null ? '' : v).split(/(\d+)/).map(function (part, idx) {
+          return idx % 2 === 1 ? '<span class="num">' + part + '</span>' : esc(part);
+        }).join('');
+      }
+
       function load() {
         var prizeTypes = ['최우수상', '장려상', '우수상', '대상', '금상', '은상', '동상', '입선', '1등'];
         var iconKeys = Object.keys(icons).sort(function(a, b) { return b.length - a.length; });
@@ -102,7 +113,7 @@
             sortedYears.forEach(function (year) {
               var h = document.createElement('h3');
               h.className = 'timeline-year';
-              h.innerHTML = year.replace(/(\d+)/g, '<span class="num">$1</span>');
+              h.innerHTML = escWithNums(year);
               h.setAttribute('data-animate', 'fade-up');
               container.appendChild(h);
 
@@ -152,22 +163,25 @@
                   var icon = matchedKey ? icons[matchedKey] : (isAwardSection ? '✨' : '📌');
                   var isPrize = prizeTypes.some(function(pt) { return a.label.indexOf(pt) >= 0; });
                   var cls = isPrize ? 'badge--award' : '';
-                  badgesHtml += '<span class="badge ' + cls + '">' + icon + ' ' + a.label + (a.count && a.count > 1 ? ' (' + a.count + ')' : '') + '</span>';
+                  badgesHtml += '<span class="badge ' + cls + '">' + icon + ' ' + esc(a.label) + (a.count && a.count > 1 ? ' (' + esc(a.count) + ')' : '') + '</span>';
                 });
               }
               var dateStr = comp.date || '';
+              var dateInner = '';
               if (dateStr.indexOf('~') !== -1) {
                 var parts = dateStr.split('~');
-                var p0 = parts[0].trim();
-                var p1 = parts[1] ? parts[1].trim() : '';
-                dateStr = p1 ? p0 + '<br>~' + p1 : p0 + '<br>~';
+                var p0 = esc(parts[0].trim());
+                var p1 = parts[1] ? esc(parts[1].trim()) : '';
+                dateInner = p1 ? p0 + '<br>~' + p1 : p0 + '<br>~';
+              } else {
+                dateInner = esc(dateStr);
               }
-              var dateHtml = dateStr ? '<span class="timeline-date">' + dateStr + '</span>' : '';
-              var descHtml = comp.description ? '<span class="timeline-item__desc">' + comp.description + '</span>' : '';
+              var dateHtml = dateInner ? '<span class="timeline-date">' + dateInner + '</span>' : '';
+              var descHtml = comp.description ? '<span class="timeline-item__desc">' + esc(comp.description) + '</span>' : '';
               var orgIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px; display:inline-block; vertical-align:-1px;"><path d="M3 21h18"></path><path d="M3 10h18"></path><path d="M5 6l7-3 7 3v4H5V6z"></path><path d="M4 10v11"></path><path d="M20 10v11"></path><path d="M8 14v3"></path><path d="M12 14v3"></path><path d="M16 14v3"></path></svg>';
-              var orgHtml = comp.organization ? '<span class="timeline-item__org">' + orgIcon + comp.organization + '</span>' : '';
+              var orgHtml = comp.organization ? '<span class="timeline-item__org">' + orgIcon + esc(comp.organization) + '</span>' : '';
               var metaHtml = (orgHtml || descHtml) ? '<div class="timeline-item__meta">' + orgHtml + descHtml + '</div>' : '';
-              item.innerHTML = dateHtml + '<div class="card">' + metaHtml + '<p class="timeline-item__name">' + comp.title + '</p><div class="timeline-item__badges">' + badgesHtml + '</div></div>';
+              item.innerHTML = dateHtml + '<div class="card">' + metaHtml + '<p class="timeline-item__name">' + esc(comp.title) + '</p><div class="timeline-item__badges">' + badgesHtml + '</div></div>';
               return item;
             }
           }).catch(function (err) {

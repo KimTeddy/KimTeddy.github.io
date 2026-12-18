@@ -20,6 +20,8 @@
   let titleOverlayEl = null;
   let contextLost = false;
   let contactRafId = 0;
+  let lastFrameTime = 0;
+  let letterTextures = [];
 
   init();
   startContactLoop();
@@ -38,7 +40,7 @@
 
     // 4. WebGL Renderer
     rendererWebGL = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    rendererWebGL.setPixelRatio(window.devicePixelRatio);
+    rendererWebGL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     rendererWebGL.setSize(window.innerWidth, window.innerHeight);
     rendererWebGL.domElement.style.position = 'absolute';
     rendererWebGL.domElement.style.top = '0px';
@@ -66,13 +68,25 @@
     createMajesticBackground();
 
     // 7. Contact Cards
-    document.getElementById('hud-elements').style.display = 'block'; // Make elements available
+    const hudEl = document.getElementById('hud-elements');
+    if (hudEl) hudEl.style.display = 'block'; // Make elements available
     createCards();
 
     // 8. Event Listeners
     window.addEventListener('resize', onWindowResize, false);
     document.addEventListener('mousemove', onMouseMove, false);
     window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    // Refresh letter sprites once Inter webfont finishes loading
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        letterTextures.forEach(({ canvas, letter, texture }) => {
+          drawLetterCanvas(canvas, letter);
+          texture.needsUpdate = true;
+        });
+      }).catch(() => {});
+    }
 
     // 9. Real-time Dark/Light Theme Sync
     const themeObserver = new MutationObserver(syncTheme);
@@ -87,10 +101,7 @@
     }
   }
 
-  function createLetterTexture(letter) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
+  function drawLetterCanvas(canvas, letter) {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, 128, 128);
     ctx.font = '900 92px Inter, Arial, "Arial Black", sans-serif';
@@ -98,9 +109,17 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(letter, 64, 66);
+  }
+
+  function createLetterTexture(letter) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    drawLetterCanvas(canvas, letter);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.needsUpdate = true;
+    letterTextures.push({ canvas, letter, texture });
     return texture;
   }
 
@@ -194,22 +213,26 @@
   }
 
   function createCards() {
+    const now = performance.now();
     NODES.forEach((id, i) => {
       const cardEl = document.getElementById(`card-${id}`);
       if (!cardEl) return;
       
       cardEl.style.opacity = '0';
+      // Never set `transition: all` on CSS3DObject elements — it fights CSS3DRenderer's per-frame transform updates
+      cardEl.style.transition = 'background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease';
       
       const cssObject = new THREE.CSS3DObject(cardEl);
-      cssObject.userData = { basePos: { x: 0, y: 0, z: 0 } }; // Initialized by updateCardPositions
+      cssObject.userData = {
+        nodeId: id,
+        basePos: { x: 0, y: 0, z: 0 },
+        fadeStart: now + 500 + i * 150,
+        fadeDur: 500,
+        lastOpacity: '0'
+      };
       
       sceneCSS.add(cssObject);
       cssObjects.push(cssObject);
-
-      setTimeout(() => {
-        cardEl.style.opacity = '1';
-        cardEl.style.transition = 'all 0.5s cubic-bezier(0.23,1,0.32,1)';
-      }, 500 + i * 150);
     });
     
     updateCardPositions();
@@ -220,7 +243,7 @@
     const shortScreenFactor = Math.max(0, 800 - window.innerHeight) * 0.4; // Push down more if screen is short
 
     cssObjects.forEach((cssObject, i) => {
-      const nodeId = NODES[i];
+      const nodeId = cssObject.userData.nodeId || NODES[i];
       let pos = { x: 0, y: 0, z: 0 };
       
       if (isMobile) {
@@ -295,6 +318,7 @@
 
   function startContactLoop() {
     if (!contactRafId && !document.hidden) {
+      lastFrameTime = 0;
       contactRafId = requestAnimationFrame(animate);
     }
   }
@@ -304,23 +328,31 @@
         cancelAnimationFrame(contactRafId);
         contactRafId = 0;
       }
+      lastFrameTime = 0;
     } else {
       startContactLoop();
     }
   });
 
-  function animate() {
+  function animate(now) {
     contactRafId = 0;
     if (document.hidden) return;
     contactRafId = requestAnimationFrame(animate);
 
-    const time = Date.now() * 0.001;
+    const ts = now || performance.now();
+    const dtMs = lastFrameTime ? Math.min(ts - lastFrameTime, 50) : 16.667;
+    lastFrameTime = ts;
+    const dtN = dtMs / 16.667; // 1.0 at 60fps
+    const lerp05 = 1 - Math.pow(1 - 0.05, dtN);
+    const lerp10 = 1 - Math.pow(1 - 0.1, dtN);
+
+    const time = ts * 0.001;
 
     // Parallax Camera
     targetX = mouseX * 0.1;
     targetY = mouseY * 0.1;
-    camera.position.x += (targetX - camera.position.x) * 0.05;
-    camera.position.y += (-targetY - camera.position.y) * 0.05;
+    camera.position.x += (targetX - camera.position.x) * lerp05;
+    camera.position.y += (-targetY - camera.position.y) * lerp05;
     camera.lookAt(sceneCSS.position);
 
     // Rotate Particles & Majestic Structures
@@ -328,9 +360,9 @@
     particles.rotation.x = time * 0.02 + scrollProgress * 1;
 
     majesticStructures.forEach((struct, i) => {
-      struct.rotation.y += (0.001 + scrollProgress * 0.01) * (i % 2 === 0 ? 1 : -1);
-      struct.rotation.x += (0.0005 + scrollProgress * 0.005) * (i % 2 === 0 ? 1 : -1);
-      struct.rotation.z += 0.0002;
+      struct.rotation.y += (0.001 + scrollProgress * 0.01) * (i % 2 === 0 ? 1 : -1) * dtN;
+      struct.rotation.x += (0.0005 + scrollProgress * 0.005) * (i % 2 === 0 ? 1 : -1) * dtN;
+      struct.rotation.z += 0.0002 * dtN;
     });
 
     // Handle Title Fade (cached DOM ref + dirty check)
@@ -342,20 +374,21 @@
     }
 
     // Lavish Animations for Cards
+    const scrollAlpha = Math.max(0, Math.min(1, 1 - (scrollProgress - 0.7) * 4));
     cssObjects.forEach((obj, i) => {
       const basePos = obj.userData.basePos;
       
       // 1. Dispersion: Cards fly away from center
       const disperseFactor = scrollProgress * 1500;
-      const angle = (i / NODES.length) * Math.PI * 2 + time * 0.2;
+      const angle = (i / Math.max(1, cssObjects.length)) * Math.PI * 2 + time * 0.2;
       
       const targetX = basePos.x + Math.cos(angle) * disperseFactor;
       const targetY = basePos.y + Math.sin(angle) * disperseFactor + Math.sin(time * 2 + i) * 15;
       const targetZ = basePos.z - scrollProgress * 1000;
       
-      obj.position.x += (targetX - obj.position.x) * 0.1;
-      obj.position.y += (targetY - obj.position.y) * 0.1;
-      obj.position.z += (targetZ - obj.position.z) * 0.1;
+      obj.position.x += (targetX - obj.position.x) * lerp10;
+      obj.position.y += (targetY - obj.position.y) * lerp10;
+      obj.position.z += (targetZ - obj.position.z) * lerp10;
       
       // 2. Wild Rotation
       const normX = mouseX / windowHalfX;
@@ -365,14 +398,20 @@
       const targetRotX = normY * 0.4 + scrollProgress * Math.PI;
       const targetRotZ = scrollProgress * Math.PI * 0.5;
       
-      obj.rotation.y += (targetRotY - obj.rotation.y) * 0.1;
-      obj.rotation.x += (targetRotX - obj.rotation.x) * 0.1;
-      obj.rotation.z += (targetRotZ - obj.rotation.z) * 0.1;
+      obj.rotation.y += (targetRotY - obj.rotation.y) * lerp10;
+      obj.rotation.x += (targetRotX - obj.rotation.x) * lerp10;
+      obj.rotation.z += (targetRotZ - obj.rotation.z) * lerp10;
 
-      // 3. Opacity Fade out at the end
+      // 3. Staggered entrance fade-in combined with end-of-scroll fade-out
       const cardEl = obj.element;
       if (cardEl) {
-        cardEl.style.opacity = Math.max(0, 1 - (scrollProgress - 0.7) * 4);
+        const rawIn = Math.max(0, Math.min(1, (ts - obj.userData.fadeStart) / obj.userData.fadeDur));
+        const enterAlpha = 1 - Math.pow(1 - rawIn, 3);
+        const opStr = (enterAlpha * scrollAlpha).toFixed(3);
+        if (opStr !== obj.userData.lastOpacity) {
+          obj.userData.lastOpacity = opStr;
+          cardEl.style.opacity = opStr;
+        }
       }
     });
 

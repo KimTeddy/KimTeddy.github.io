@@ -743,7 +743,7 @@
 
     // Realistic Volumetric Beam Geometry along +Z (only built for main scene; revealScene never lights them)
     const beamDist = 2.45;
-    const beamWide = 0.135;
+    const beamWide = 0.148;
     const beamRadialSegs = isMobileScene ? 16 : 28;
     const beamHeightSegs = isMobileScene ? 8 : 14;
     const beamGeo = isMainScene
@@ -766,7 +766,7 @@
 
     // Phase 1/2 aim angles (mechanical Pan around Y, Elevation around X; +Z forward)
     const PERIMETER_START_ELEV = -1.04; // ~-60° downward stage cone framing the PCB
-    const PERIMETER_END_ELEV = 0.28;    // ~+16° outward-upward concert crown (zero truss clipping, frames upper view)
+    const PERIMETER_END_ELEV = 0.14;    // ~+8° outward-upward concert crown (waves +3°..+13°, clearly frames upper stage)
     const PERIMETER_SWIRL_PAN = -1.15;  // ~-66° tangential swirl in Phase 1
 
     for (let i = 0; i < spotConfigs.length; i++) {
@@ -844,7 +844,7 @@
       lens.position.z = 0.0148;
       headGroup.add(lens);
 
-      const baseBeamIntensity = isCorner ? 0.34 : 0.25;
+      const baseBeamIntensity = isCorner ? 0.48 : 0.36;
       let beamMat = null;
       let glareMat = null;
       if (isMainScene) {
@@ -855,7 +855,7 @@
         headGroup.add(beamMesh);
 
         // View-angle-responsive optical aperture glare at the snoot mouth
-        glareMat = createLensGlareMaterial(color, isCorner ? 0.064 : 0.052, isCorner ? 0.85 : 0.68);
+        glareMat = createLensGlareMaterial(color, isCorner ? 0.072 : 0.058, isCorner ? 1.02 : 0.84);
         const glareMesh = new THREE.Mesh(glareGeo, glareMat);
         glareMesh.position.z = 0.0205;
         glareMesh.renderOrder = 12;
@@ -981,12 +981,12 @@
     let cBeamMat = null;
     let cGlareMat = null;
     if (isMainScene) {
-      cBeamMat = createStageBeamMaterial(0xf7faff, 0.30, FLOOR_Y);
+      cBeamMat = createStageBeamMaterial(0xf7faff, 0.44, FLOOR_Y);
       const cBeam = new THREE.Mesh(beamGeo, cBeamMat);
       cBeam.renderOrder = 10;
       cHeadGroup.add(cBeam);
 
-      cGlareMat = createLensGlareMaterial(0xf7faff, 0.062, 0.82);
+      cGlareMat = createLensGlareMaterial(0xf7faff, 0.068, 0.98);
       const cGlare = new THREE.Mesh(glareGeo, cGlareMat);
       cGlare.position.z = 0.0205;
       cGlare.renderOrder = 12;
@@ -1887,7 +1887,7 @@
       // ── Stage Spotlights: mechanical pan/tilt sweep + short crisp sequential ignition ──
       const BEAM_DIST = 2.45;
       const BEAM_R_TOP = 0.0104;
-      const BEAM_R_BOT = 0.135;
+      const BEAM_R_BOT = 0.148;
 
       for (let i = 0; i < stageSpots.length; i++) {
         const s = stageSpots[i];
@@ -1936,7 +1936,7 @@
 
         // Synchronize recessed Fresnel lens, volumetric shaft, optical aperture glare & floor light pool
         if (s.lensMat) {
-          s.lensMat.emissiveIntensity = 2.5 * lightFade;
+          s.lensMat.emissiveIntensity = 3.0 * lightFade;
         }
         if (s.beamMat && s.beamMat.uniforms) {
           s.beamMat.uniforms.uFade.value = lightFade;
@@ -1967,7 +1967,7 @@
               s.floorPool.position.set(hitX, FLOOR_Y + 0.0013, hitZ);
               s.floorPool.rotation.y = curPan;
               s.floorPool.scale.set(minorDiam, minorDiam * stretch, 1);
-              s.floorPool.material.opacity = lightFade * angleFade * edgeFade * 0.20;
+              s.floorPool.material.opacity = lightFade * angleFade * edgeFade * 0.28;
             } else {
               s.floorPool.visible = false;
             }
@@ -2231,21 +2231,21 @@
           float t = clamp(1.0 - vUv.y, 0.0, 1.0);
 
           // Analytical smooth aperture entry + physical inverse-square atmospheric decay + clean far-tip zero
-          float nearFade = smoothstep(0.0, 0.025, t);
-          float farFade = smoothstep(1.0, 0.62, t);
-          float distFalloff = pow(1.0 - t, 2.75) * farFade / (1.0 + t * 4.2);
+          float nearFade = smoothstep(0.0, 0.022, t);
+          float farFade = smoothstep(1.0, 0.58, t);
+          float distFalloff = pow(1.0 - t, 2.15) * farFade / (1.0 + t * 2.55);
           float axial = nearFade * distFalloff;
 
           // View-dependent Fresnel soft edge + tight collimated hot core (eliminates hard cone edges)
           vec3 N = normalize(vWorldNormal);
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndv = clamp(dot(N, V), 0.0, 1.0);
-          float softEdge = pow(ndv, 2.15);
-          float hotCore = pow(ndv, 6.5) * exp(-t * 4.0);
+          float softEdge = pow(ndv, 2.35);
+          float hotCore = pow(ndv, 5.2) * exp(-t * 3.0);
 
           // Dissolve cylinder wall when viewed obliquely/head-on so far open rim never forms an outline artifact
           float axisAlign = abs(dot(normalize(vBeamAxis), V));
-          float angleFade = 1.0 - smoothstep(0.58, 0.92, axisAlign);
+          float angleFade = 1.0 - smoothstep(0.55, 0.88, axisAlign);
 
           // Softly dissolve beam right at the metallic turntable floor plane (no razor-sharp depth cut)
           float rFloor = length(vWorldPos.xz);
@@ -2256,8 +2256,8 @@
           float haze = 0.91 + 0.09 * sin(vWorldPos.y * 15.0 - uTime * 1.1 + vWorldPos.x * 10.0 + vWorldPos.z * 8.0)
                             * cos(vWorldPos.x * 8.5 + vWorldPos.z * 12.0 + uTime * 0.65);
 
-          float profile = softEdge * 0.58 + hotCore * 0.66;
-          float alpha = clamp(axial * profile * angleFade * floorClip * haze * uIntensity * uFade, 0.0, 0.82);
+          float profile = softEdge * 0.62 + hotCore * 0.82;
+          float alpha = clamp(axial * profile * angleFade * floorClip * haze * uIntensity * uFade, 0.0, 0.86);
           if (alpha <= 0.001) discard;
 
           // Subtle filament warm-up tint during early ignition + hot white center spine

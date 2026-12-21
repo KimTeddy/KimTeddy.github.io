@@ -25,6 +25,9 @@
     return false;
   }
   const isMobile = detectLowEndDevice();
+  const prefersReducedMotion = Boolean(
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 
   const fallbackImg = document.getElementById('pcb-fallback-img');
   const loadingEl = document.getElementById('pcb-loading');
@@ -1142,7 +1145,7 @@
 
       // Check reduced motion OR armi project page (skip reveal on project detail page)
       const isArmiPage = /projects\/armi\.html/i.test(window.location.pathname);
-      if (isArmiPage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (isArmiPage || prefersReducedMotion) {
         renderer.domElement.style.opacity = '1';
         revealComplete = true;
         controls.enabled = true;
@@ -1860,9 +1863,15 @@
       const perimeterCount = Math.max(stageSpots.length - 1, 1);
 
       // Phase 2: Simultaneous DMX Pan/Tilt Sweep-Up (2.0 to 3.5 seconds)
+      const phase2Duration = 1.5;
       const swingElapsed = Math.max(introElapsed - phase1Duration, 0);
-      const swingProgress = Math.min(Math.max(swingElapsed / 1.5, 0), 1);
+      const swingProgress = Math.min(Math.max(swingElapsed / phase2Duration, 0), 1);
       const ease = 1 - Math.pow(1 - swingProgress, 4);
+
+      // Phase 3: Gentle Traveling Stage Wave (starts smoothly after Phase 2 settles at 3.5s)
+      const idleElapsed = Math.max(introElapsed - (phase1Duration + phase2Duration), 0);
+      const rawIdle = prefersReducedMotion ? 0 : Math.min(idleElapsed / 1.4, 1);
+      const idleBlend = rawIdle * rawIdle * (3 - 2 * rawIdle);
 
       // Subtle synchronized stage power-up boost on the key spotlight (85% -> 100%)
       if (stageKeySpot) {
@@ -1890,9 +1899,22 @@
           const centerEase = 1 - Math.pow(1 - centerSwingProgress, 4);
           curPan = s.startPan + (s.endPan - s.startPan) * centerEase;
           curElev = s.startElev + (s.endElev - s.startElev) * centerEase;
+          if (idleBlend > 0) {
+            // Subtle slow zenith precession (~0°..3° tilt) for the top crown beacon
+            curPan += idleElapsed * 0.55;
+            curElev -= (0.052 * (0.5 + 0.5 * Math.sin(idleElapsed * 1.0))) * idleBlend;
+          }
         } else {
           curPan = s.startPan + (s.endPan - s.startPan) * ease;
           curElev = s.startElev + (s.endElev - s.startElev) * ease;
+          if (idleBlend > 0) {
+            // Smooth 2-crest traveling wave around the square truss (±4.9° tilt, ±4.3° Lissajous pan)
+            const wavePhase = (i / perimeterCount) * Math.PI * 4;
+            const elevWave = Math.sin(idleElapsed * 1.15 - wavePhase) * 0.085;
+            const panWave = Math.cos(idleElapsed * 0.85 - wavePhase * 0.5) * 0.075;
+            curElev += elevWave * idleBlend;
+            curPan += panWave * idleBlend;
+          }
         }
 
         s.panGroup.rotation.y = curPan;

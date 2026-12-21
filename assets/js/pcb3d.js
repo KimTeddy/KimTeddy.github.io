@@ -40,9 +40,11 @@
   // ARMI PCB enhancement state (shared module)
   let armiState = null;
   let stageSpots = [];      // Stage spotlight rigs for dramatic PCB showcase
-  let lightIntroStartTime = null; // Track when the light intro animation starts
+  let stageKeySpot = null;  // Main scene key spotlight (subtly syncs with stage warm-up)
+  let lightIntroElapsed = 0; // Accumulated clamped dt (s) so frame-1 GPU stalls never skip Phase 1/2
   let ambientDust = null;   // Subtle floating dust motes inside the spotlight cone
-  let sharedBeamAlphaMap = null;
+  let sharedFresnelLensTex = null;
+  let sharedFloorPoolTex = null;
 
   // "Home" state — normal viewing in the showcase section
   // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, and lowered.
@@ -64,7 +66,7 @@
   const INTRO_CAM_START_LIFT = 0.0;  // 시작 고도 오프셋 (rad) — 0 = home과 같은 눈높이
   const INTRO_CAM_START_SWING = -1.2; // 시작 방위 오프셋 (rad, ~69°) — 음수: 왼쪽에서 돌아 들어옴
   let introCamRunning = false;
-  let introCamStartTime = 0;
+  let introCamElapsed = 0; // Accumulated clamped dt (ms) synced with lightIntroElapsed
   const introFrom = new THREE.Spherical();
   const introTo = new THREE.Spherical();
 
@@ -409,6 +411,9 @@
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = FLOOR_Y;
     floor.receiveShadow = true;
+    // Render floor first in the transparent queue (writing depth) so back-row volumetric beams
+    // and floor decals never fight transparent origin-sorting against the floor disc.
+    floor.renderOrder = 1;
     turntableGroup.add(floor);
 
     // Soft radial contact shadow directly beneath the levitating PCB
@@ -423,7 +428,8 @@
       })
     );
     contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = FLOOR_Y + 0.001;
+    contactShadow.position.y = FLOOR_Y + 0.0008;
+    contactShadow.renderOrder = 2;
     turntableGroup.add(contactShadow);
 
     // Primary crisp accent ring + outer subtle glow halo ring
@@ -435,6 +441,7 @@
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = RING_Y;
+    ring.renderOrder = 3;
     turntableGroup.add(ring);
 
     const outerRingGeo = new THREE.RingGeometry(0.205, 0.232, floorSegments);
@@ -445,10 +452,12 @@
     const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
     outerRing.rotation.x = -Math.PI / 2;
     outerRing.position.y = RING_Y - 0.0005;
+    outerRing.renderOrder = 3;
     turntableGroup.add(outerRing);
 
     // Subtle floating dust motes in the stage spotlight cone
     ambientDust = createAmbientDust(isMobile ? 18 : 36);
+    ambientDust.renderOrder = 14;
     scene.add(ambientDust);
 
     // ── Reveal Scene (separate, for fullscreen intro) ──
@@ -561,6 +570,7 @@
     keySpot.shadow.normalBias = 0.01;
     targetScene.add(keySpot);
     targetScene.add(keySpot.target);
+    if (isMainScene) stageKeySpot = keySpot;
 
     // ── Studio 3-Point Rim & Warm Fill (carves crisp metallic edges & IC silhouettes) ──
     const emeraldRim = new THREE.DirectionalLight(0x38f2b8, 0.55);
@@ -571,40 +581,59 @@
     warmSideFill.position.set(0.65, 0.30, -0.25);
     targetScene.add(warmSideFill);
 
-    // ── Build Square Metal Truss Structure ──
-    const trussSize = 0.30; // Smaller truss at the top
-    const trussY = 0.28; // Lowered slightly more
-    const trussSegments = isMobileScene ? 4 : 8;
-    const trussGeo = new THREE.CylinderGeometry(0.007, 0.007, trussSize + 0.02, trussSegments);
-    const trussMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.9, roughness: 0.4 });
+    // ── Build Square Metal Box-Truss Structure (merged into a single draw call) ──
+    const trussSize = 0.30;
+    const trussY = 0.28;
+    const half = trussSize / 2;
+    const trussSegments = isMobileScene ? 6 : 10;
+    const trussMat = new THREE.MeshStandardMaterial({
+      color: 0x282b34,
+      metalness: 0.72,
+      roughness: 0.44,
+      envMapIntensity: 0.42
+    });
 
-    // Front, Back, Right, Left truss bars (Top and Bottom rails)
-    const bars = [
-      { x: 0, y: trussY + 0.02, z: trussSize / 2, rot: Math.PI / 2 },
-      { x: 0, y: trussY + 0.02, z: -trussSize / 2, rot: Math.PI / 2 },
-      { x: trussSize / 2, y: trussY + 0.02, z: 0, rot: 0 },
-      { x: -trussSize / 2, y: trussY + 0.02, z: 0, rot: 0 },
-      // Bottom rails
-      { x: 0, y: trussY - 0.02, z: trussSize / 2, rot: Math.PI / 2 },
-      { x: 0, y: trussY - 0.02, z: -trussSize / 2, rot: Math.PI / 2 },
-      { x: trussSize / 2, y: trussY - 0.02, z: 0, rot: 0 },
-      { x: -trussSize / 2, y: trussY - 0.02, z: 0, rot: 0 },
-      // Diagonal crossbars to support center light
-      { x: 0, y: trussY, z: 0, rot: Math.PI / 4, len: trussSize * 1.414 },
-      { x: 0, y: trussY, z: 0, rot: -Math.PI / 4, len: trussSize * 1.414 }
+    const trussParts = [];
+    const railDefs = [
+      // Top square rails (rotateX(π/2) lays cylinder along Z; rotateY(π/2) turns it along X)
+      { x: 0, y: trussY + 0.02, z: half, rx: Math.PI / 2, ry: Math.PI / 2, len: trussSize + 0.016, r: 0.0062 },
+      { x: 0, y: trussY + 0.02, z: -half, rx: Math.PI / 2, ry: Math.PI / 2, len: trussSize + 0.016, r: 0.0062 },
+      { x: half, y: trussY + 0.02, z: 0, rx: Math.PI / 2, ry: 0, len: trussSize + 0.016, r: 0.0062 },
+      { x: -half, y: trussY + 0.02, z: 0, rx: Math.PI / 2, ry: 0, len: trussSize + 0.016, r: 0.0062 },
+      // Bottom square rails
+      { x: 0, y: trussY - 0.02, z: half, rx: Math.PI / 2, ry: Math.PI / 2, len: trussSize + 0.016, r: 0.0062 },
+      { x: 0, y: trussY - 0.02, z: -half, rx: Math.PI / 2, ry: Math.PI / 2, len: trussSize + 0.016, r: 0.0062 },
+      { x: half, y: trussY - 0.02, z: 0, rx: Math.PI / 2, ry: 0, len: trussSize + 0.016, r: 0.0062 },
+      { x: -half, y: trussY - 0.02, z: 0, rx: Math.PI / 2, ry: 0, len: trussSize + 0.016, r: 0.0062 },
+      // Diagonal crossbars supporting the center beacon
+      { x: 0, y: trussY, z: 0, rx: Math.PI / 2, ry: Math.PI / 4, len: trussSize * 1.414, r: 0.0056 },
+      { x: 0, y: trussY, z: 0, rx: Math.PI / 2, ry: -Math.PI / 4, len: trussSize * 1.414, r: 0.0056 },
+      // 4 corner vertical posts + 4 mid-rail struts connecting top and bottom rails
+      { x: half, y: trussY, z: half, rx: 0, ry: 0, len: 0.04, r: 0.0046 },
+      { x: -half, y: trussY, z: half, rx: 0, ry: 0, len: 0.04, r: 0.0046 },
+      { x: half, y: trussY, z: -half, rx: 0, ry: 0, len: 0.04, r: 0.0046 },
+      { x: -half, y: trussY, z: -half, rx: 0, ry: 0, len: 0.04, r: 0.0046 },
+      { x: 0, y: trussY, z: half, rx: 0, ry: 0, len: 0.04, r: 0.0036 },
+      { x: 0, y: trussY, z: -half, rx: 0, ry: 0, len: 0.04, r: 0.0036 },
+      { x: half, y: trussY, z: 0, rx: 0, ry: 0, len: 0.04, r: 0.0036 },
+      { x: -half, y: trussY, z: 0, rx: 0, ry: 0, len: 0.04, r: 0.0036 }
     ];
-    for (const b of bars) {
-      const mesh = new THREE.Mesh(trussGeo, trussMat);
-      if (b.len) mesh.scale.y = b.len / (trussSize + 0.02);
-      mesh.position.set(b.x, b.y, b.z);
-      mesh.rotation.x = Math.PI / 2; // lie along Z
-      if (b.rot) mesh.rotation.z = b.rot; // rotate to align along X
-      targetScene.add(mesh);
+    for (const b of railDefs) {
+      const g = new THREE.CylinderGeometry(b.r, b.r, b.len, trussSegments);
+      if (b.rx) g.rotateX(b.rx);
+      if (b.ry) g.rotateY(b.ry);
+      g.translate(b.x, b.y, b.z);
+      trussParts.push(g);
+    }
+    const mergedTrussGeo = mergeStaticParts(trussParts);
+    if (mergedTrussGeo) {
+      targetScene.add(new THREE.Mesh(mergedTrussGeo, trussMat));
+    } else {
+      for (const g of trussParts) targetScene.add(new THREE.Mesh(g, trussMat));
     }
 
-    // ── Stage Lights ──
+    // ── Stage Moving-Head Spotlights (20 Perimeter + 1 Center Crown Beacon) ──
     const numPerSide = 6;
-    const half = trussSize / 2;
     const step = trussSize / (numPerSide - 1);
     const spotConfigs = [];
 
@@ -621,28 +650,121 @@
 
     if (isMainScene) stageSpots = []; // Clear array
 
-    // 3 Colors: Cool White, White, Warm White
-    const colors = [0xe0f0ff, 0xffffff, 0xfff4e0];
+    // 3 Realistic Stage Color Temperatures: Cool Daylight (6500K), Neutral White (5200K), Warm Halogen (3400K)
+    const colors = [0xd6ecff, 0xf7faff, 0xffebd0];
 
-    // Share geometries & base materials across all 20 perimeter fixtures (cuts GPU allocations ~20x)
-    const bracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.25, envMapIntensity: 0.55 });
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.32, envMapIntensity: 0.55 });
-    const bTopGeo = new THREE.BoxGeometry(0.032, 0.002, 0.016);
-    const bArmGeo = new THREE.BoxGeometry(0.003, 0.035, 0.012);
-    const pinGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.034, 8);
-    pinGeo.rotateZ(Math.PI / 2);
-    const bodySegments = isMobileScene ? 8 : 12;
-    const bodyGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.04, bodySegments);
-    bodyGeo.rotateX(Math.PI / 2);
-    const bezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 6, bodySegments);
-    const lensGeo = new THREE.CircleGeometry(0.01, bodySegments);
-    const lensMats = colors.map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
-    const beamDist = 3.8;
-    const beamWide = 0.145;
-    const beamGeo = new THREE.CylinderGeometry(0.011, beamWide, beamDist, isMobileScene ? 10 : 16, 1, true);
-    beamGeo.rotateX(Math.PI / 2);
-    beamGeo.translate(0, 0, -beamDist / 2 - 0.0205);
-    const beamAlpha = getBeamAlphaMap();
+    // Powder-coated matte-black aluminum materials (prevents harsh mirror-white specular glare on flat brackets)
+    const clampMat = new THREE.MeshStandardMaterial({
+      color: 0x17191f,
+      metalness: 0.42,
+      roughness: 0.58,
+      envMapIntensity: 0.30
+    });
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x161920,
+      metalness: 0.40,
+      roughness: 0.58,
+      envMapIntensity: 0.22
+    });
+    const snootMat = new THREE.MeshStandardMaterial({
+      color: 0x0b0c10,
+      metalness: 0.22,
+      roughness: 0.82,
+      envMapIntensity: 0.14,
+      side: THREE.DoubleSide
+    });
+
+    const bodySegments = isMobileScene ? 10 : 16;
+
+    // Shared Perimeter Moving-Head Yoke (merged: motor collar + top crossbar + slim side arms + pivot caps)
+    const yokeParts = [];
+    const yCollar = new THREE.CylinderGeometry(0.0082, 0.0088, 0.006, bodySegments);
+    yCollar.translate(0, -0.003, 0);
+    yokeParts.push(yCollar);
+    const yCross = new THREE.BoxGeometry(0.032, 0.0032, 0.011);
+    yCross.translate(0, -0.0068, 0);
+    yokeParts.push(yCross);
+    const yArmL = new THREE.BoxGeometry(0.0026, 0.0255, 0.0085);
+    yArmL.translate(-0.0148, -0.0185, 0);
+    yokeParts.push(yArmL);
+    const yArmR = new THREE.BoxGeometry(0.0026, 0.0255, 0.0085);
+    yArmR.translate(0.0148, -0.0185, 0);
+    yokeParts.push(yArmR);
+    const yCapL = new THREE.CylinderGeometry(0.0036, 0.0036, 0.0034, 8);
+    yCapL.rotateZ(Math.PI / 2);
+    yCapL.translate(-0.0155, -0.029, 0);
+    yokeParts.push(yCapL);
+    const yCapR = new THREE.CylinderGeometry(0.0036, 0.0036, 0.0034, 8);
+    yCapR.rotateZ(Math.PI / 2);
+    yCapR.translate(0.0155, -0.029, 0);
+    yokeParts.push(yCapR);
+    const sharedYokeGeo = mergeStaticParts(yokeParts);
+
+    // Shared Optical Head Housing (built cleanly along +Z so pan/tilt matches mechanical forward axis)
+    const headParts = [];
+    const hPin = new THREE.CylinderGeometry(0.0026, 0.0026, 0.031, 8);
+    hPin.rotateZ(Math.PI / 2);
+    headParts.push(hPin);
+    // Tapered rear heatsink tail (z: -0.021 .. -0.010)
+    const hRear = new THREE.CylinderGeometry(0.0102, 0.0082, 0.011, bodySegments);
+    hRear.rotateX(Math.PI / 2);
+    hRear.translate(0, 0, -0.0155);
+    headParts.push(hRear);
+    // Rear heatsink cooling fin ring
+    const hFin = new THREE.TorusGeometry(0.0098, 0.0011, 6, bodySegments);
+    hFin.translate(0, 0, -0.011);
+    headParts.push(hFin);
+    // Main optical barrel (z: -0.010 .. +0.014)
+    const hBarrel = new THREE.CylinderGeometry(0.0114, 0.0105, 0.024, bodySegments);
+    hBarrel.rotateX(Math.PI / 2);
+    hBarrel.translate(0, 0, 0.002);
+    headParts.push(hBarrel);
+    // Front optical bezel collar (z: +0.0215)
+    const hBezel = new THREE.TorusGeometry(0.0118, 0.0012, isMobileScene ? 5 : 8, bodySegments);
+    hBezel.translate(0, 0, 0.0215);
+    headParts.push(hBezel);
+    const sharedHeadGeo = mergeStaticParts(headParts);
+
+    // Deep recessed front snoot hood + dark matte domed rear heatsink cap
+    const snootGeo = new THREE.CylinderGeometry(0.0119, 0.0113, 0.008, bodySegments, 1, true);
+    snootGeo.rotateX(Math.PI / 2);
+    snootGeo.translate(0, 0, 0.018);
+    const rearCapGeo = new THREE.SphereGeometry(0.0082, bodySegments, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    rearCapGeo.rotateX(-Math.PI / 2);
+    rearCapGeo.scale(1, 1, 0.45);
+    rearCapGeo.translate(0, 0, -0.0208);
+
+    // Recessed Fresnel lens disc facing +Z (FrontSide only — never z-fights or bleeds through back)
+    const lensGeo = new THREE.CircleGeometry(0.0104, bodySegments);
+    const fresnelLensTex = getFresnelLensTexture();
+
+    // Realistic Volumetric Beam Geometry along +Z (only built for main scene; revealScene never lights them)
+    const beamDist = 2.45;
+    const beamWide = 0.135;
+    const beamRadialSegs = isMobileScene ? 16 : 28;
+    const beamHeightSegs = isMobileScene ? 8 : 14;
+    const beamGeo = isMainScene
+      ? new THREE.CylinderGeometry(0.0104, beamWide, beamDist, beamRadialSegs, beamHeightSegs, true)
+      : null;
+    if (beamGeo) {
+      beamGeo.rotateX(-Math.PI / 2);
+      beamGeo.translate(0, 0, beamDist / 2 + 0.0175);
+    }
+
+    // Shared billboard quad for optical lens glare & floor light pool
+    const glareGeo = isMainScene ? new THREE.PlaneGeometry(1.0, 1.0) : null;
+    const floorPoolGeo = isMainScene ? new THREE.PlaneGeometry(1.0, 1.0) : null;
+    const floorPoolTex = isMainScene ? getFloorPoolTexture() : null;
+
+    // Collect static outrigger clamps across all 20 perimeter positions into 1 merged mesh
+    const clampParts = [];
+    const OUTRIGGER_DIST = 0.016;
+    const PERIMETER_PIVOT_Y = -0.029;
+
+    // Phase 1/2 aim angles (mechanical Pan around Y, Elevation around X; +Z forward)
+    const PERIMETER_START_ELEV = -1.04; // ~-60° downward stage cone framing the PCB
+    const PERIMETER_END_ELEV = 0.28;    // ~+16° outward-upward concert crown (zero truss clipping, frames upper view)
+    const PERIMETER_SWIRL_PAN = -1.15;  // ~-66° tangential swirl in Phase 1
 
     for (let i = 0; i < spotConfigs.length; i++) {
       const cfg = spotConfigs[i];
@@ -650,179 +772,271 @@
       const colorIdx = i % 3;
       const color = colors[colorIdx];
 
-      // Fixture Group
+      // Outward unit normal from truss perimeter so moving heads clear the truss rails cleanly at all elevations
+      let nx = 0;
+      let nz = 0;
+      if (Math.abs(cfg.x) > half - 0.005) nx = Math.sign(cfg.x);
+      if (Math.abs(cfg.z) > half - 0.005) nz = Math.sign(cfg.z);
+      const nLen = Math.hypot(nx, nz) || 1;
+      nx /= nLen;
+      nz /= nLen;
+
+      const mountX = cfg.x + nx * OUTRIGGER_DIST;
+      const mountY = trussY - 0.02;
+      const mountZ = cfg.z + nz * OUTRIGGER_DIST;
+      const outPan = Math.atan2(cfg.x, cfg.z);
+
+      // Static C-clamp collar on rail + horizontal outrigger bar connecting rail to pan base
+      const cCollar = new THREE.CylinderGeometry(0.0085, 0.0085, 0.011, 8);
+      if (Math.abs(cfg.z) > half - 0.005 && Math.abs(cfg.x) < half - 0.005) {
+        cCollar.rotateZ(Math.PI / 2);
+      } else if (Math.abs(cfg.x) > half - 0.005 && Math.abs(cfg.z) < half - 0.005) {
+        cCollar.rotateX(Math.PI / 2);
+      }
+      cCollar.translate(cfg.x, mountY, cfg.z);
+      clampParts.push(cCollar);
+
+      const cArm = new THREE.BoxGeometry(0.006, 0.0045, OUTRIGGER_DIST + 0.004);
+      cArm.rotateY(Math.atan2(nx, nz));
+      cArm.translate(cfg.x + nx * (OUTRIGGER_DIST * 0.5), mountY, cfg.z + nz * (OUTRIGGER_DIST * 0.5));
+      clampParts.push(cArm);
+
+      // Fixture assembly at outrigger tip
       const fixtureGroup = new THREE.Group();
-      fixtureGroup.position.set(cfg.x, trussY - 0.02, cfg.z);
+      fixtureGroup.position.set(mountX, mountY, mountZ);
 
       const panGroup = new THREE.Group();
       fixtureGroup.add(panGroup);
 
-      const bTop = new THREE.Mesh(bTopGeo, bracketMat);
-      bTop.position.y = 0.0;
-      panGroup.add(bTop);
-
-      const bArmL = new THREE.Mesh(bArmGeo, bracketMat);
-      bArmL.position.set(-0.0145, -0.0165, 0);
-      panGroup.add(bArmL);
-      const bArmR = new THREE.Mesh(bArmGeo, bracketMat);
-      bArmR.position.set(0.0145, -0.0165, 0);
-      panGroup.add(bArmR);
+      if (sharedYokeGeo) {
+        panGroup.add(new THREE.Mesh(sharedYokeGeo, clampMat));
+      } else {
+        for (const yg of yokeParts) panGroup.add(new THREE.Mesh(yg, clampMat));
+      }
 
       const headGroup = new THREE.Group();
-      headGroup.position.y = -0.03;
+      headGroup.position.y = PERIMETER_PIVOT_Y;
       panGroup.add(headGroup);
 
-      headGroup.add(new THREE.Mesh(pinGeo, bracketMat));
-      headGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
+      if (sharedHeadGeo) {
+        headGroup.add(new THREE.Mesh(sharedHeadGeo, bodyMat));
+      } else {
+        for (const hg of headParts) headGroup.add(new THREE.Mesh(hg, bodyMat));
+      }
+      headGroup.add(new THREE.Mesh(snootGeo, snootMat));
+      headGroup.add(new THREE.Mesh(rearCapGeo, snootMat));
 
-      const bezel = new THREE.Mesh(bezelGeo, bodyMat);
-      bezel.position.z = -0.02;
-      headGroup.add(bezel);
-
-      const lens = new THREE.Mesh(lensGeo, lensMats[colorIdx]);
-      lens.position.z = -0.0205;
+      // Recessed Fresnel lens (dark glass when OFF, illuminates smoothly with lightFade)
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: 0x0f131b,
+        metalness: 0.12,
+        roughness: 0.14,
+        envMapIntensity: 0.55,
+        emissive: new THREE.Color(color),
+        emissiveMap: fresnelLensTex,
+        emissiveIntensity: 0.0,
+        side: THREE.FrontSide
+      });
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.position.z = 0.0148;
       headGroup.add(lens);
 
-      // Crisp volumetric stage beam on ALL fixtures (proper luminance alphaMap keeps beams distinct without haze)
-      const baseBeamOpacity = isCorner ? 0.095 : 0.068;
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: color,
-        alphaMap: beamAlpha,
-        transparent: true,
-        opacity: baseBeamOpacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide
-      });
-      headGroup.add(new THREE.Mesh(beamGeo, beamMat));
+      const baseBeamIntensity = isCorner ? 0.34 : 0.25;
+      let beamMat = null;
+      let glareMat = null;
+      if (isMainScene) {
+        // Photorealistic GLSL volumetric stage beam (FrontSide Fresnel edge falloff + soft floor fade)
+        beamMat = createStageBeamMaterial(color, baseBeamIntensity, FLOOR_Y);
+        const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+        beamMesh.renderOrder = 10;
+        headGroup.add(beamMesh);
+
+        // View-angle-responsive optical aperture glare at the snoot mouth
+        glareMat = createLensGlareMaterial(color, isCorner ? 0.064 : 0.052, isCorner ? 0.85 : 0.68);
+        const glareMesh = new THREE.Mesh(glareGeo, glareMat);
+        glareMesh.position.z = 0.0205;
+        glareMesh.renderOrder = 12;
+        headGroup.add(glareMesh);
+      }
+
+      // Initialize pose: Phase 1 downward cone for main scene; settled crown (unlit) for reveal scene
+      const startPan = outPan + PERIMETER_SWIRL_PAN;
+      const endPan = outPan;
+      panGroup.rotation.y = isMainScene ? startPan : endPan;
+      headGroup.rotation.x = isMainScene ? -PERIMETER_START_ELEV : -PERIMETER_END_ELEV;
 
       targetScene.add(fixtureGroup);
 
-      const target = new THREE.Object3D();
-      const tx = -10.0 * cfg.x;
-      const tz = -10.0 * cfg.z;
-      target.position.set(tx, -3.6, tz);
-      targetScene.add(target);
-
-      headGroup.lookAt(target.position);
-
+      // Dynamic elliptical floor spotlight pool (projects softly on metallic floor while aimed downward)
+      let floorPool = null;
       if (isMainScene) {
+        const poolMat = new THREE.MeshBasicMaterial({
+          color: color,
+          map: floorPoolTex,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          depthTest: true
+        });
+        floorPool = new THREE.Mesh(floorPoolGeo, poolMat);
+        floorPool.rotation.order = 'YXZ';
+        floorPool.rotation.x = -Math.PI / 2;
+        floorPool.position.y = FLOOR_Y + 0.0013;
+        floorPool.renderOrder = 4;
+        floorPool.visible = false;
+        targetScene.add(floorPool);
+
         stageSpots.push({
-          target: target,
+          isCenter: false,
           panGroup: panGroup,
           head: headGroup,
+          lensMat: lensMat,
           beamMat: beamMat,
-          baseOpacity: baseBeamOpacity,
-          baseX: tx,
-          baseZ: tz,
+          glareMat: glareMat,
+          floorPool: floorPool,
+          baseIntensity: baseBeamIntensity,
+          pivotX: mountX,
+          pivotY: mountY + PERIMETER_PIVOT_Y,
+          pivotZ: mountZ,
           srcX: cfg.x,
-          srcZ: cfg.z
+          srcZ: cfg.z,
+          startPan: startPan,
+          endPan: endPan,
+          startElev: PERIMETER_START_ELEV,
+          endElev: PERIMETER_END_ELEV
         });
       }
     }
 
-    // ── Center Spotlight Shooting Straight Down ──
+    const mergedClampsGeo = mergeStaticParts(clampParts);
+    if (mergedClampsGeo) {
+      targetScene.add(new THREE.Mesh(mergedClampsGeo, clampMat));
+    } else {
+      for (const cg of clampParts) targetScene.add(new THREE.Mesh(cg, clampMat));
+    }
+
+    // ── Center Crown Spotlight Mounted Atop Crossbar Intersection ──
     const centerGroup = new THREE.Group();
-    // Center at the exact intersection of the crossbars
     centerGroup.position.set(0, trussY, 0);
 
     const cPanGroup = new THREE.Group();
     centerGroup.add(cPanGroup);
 
-    // U-Bracket
-    const cBracketMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.2 });
+    // Upward-reaching powder-coated U-yoke resting cleanly atop the diagonal crossbars
+    const cYokeParts = [];
+    const cbBase = new THREE.CylinderGeometry(0.0155, 0.0165, 0.005, 16);
+    cbBase.translate(0, 0.0085, 0);
+    cYokeParts.push(cbBase);
+    const cbArmL = new THREE.BoxGeometry(0.0028, 0.044, 0.0095);
+    cbArmL.translate(-0.0148, 0.0315, 0);
+    cYokeParts.push(cbArmL);
+    const cbArmR = new THREE.BoxGeometry(0.0028, 0.044, 0.0095);
+    cbArmR.translate(0.0148, 0.0315, 0);
+    cYokeParts.push(cbArmR);
+    const cbCapL = new THREE.CylinderGeometry(0.0038, 0.0038, 0.0036, 8);
+    cbCapL.rotateZ(Math.PI / 2);
+    cbCapL.translate(-0.0156, 0.052, 0);
+    cYokeParts.push(cbCapL);
+    const cbCapR = new THREE.CylinderGeometry(0.0038, 0.0038, 0.0036, 8);
+    cbCapR.rotateZ(Math.PI / 2);
+    cbCapR.translate(0.0156, 0.052, 0);
+    cYokeParts.push(cbCapR);
+    const mergedCenterYoke = mergeStaticParts(cYokeParts);
+    if (mergedCenterYoke) {
+      cPanGroup.add(new THREE.Mesh(mergedCenterYoke, clampMat));
+    } else {
+      for (const cyg of cYokeParts) cPanGroup.add(new THREE.Mesh(cyg, clampMat));
+    }
 
-    // Top plate attaching to TOP of truss crossbars
-    const cbTopGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.004, 16);
-    const cbTop = new THREE.Mesh(cbTopGeo, cBracketMat);
-    cbTop.position.y = 0.009; // Rest on top of crossbars (radius 0.007 + half thickness 0.002)
-    cPanGroup.add(cbTop);
+    const cHeadGroup = new THREE.Group();
+    cHeadGroup.position.y = 0.052;
+    cPanGroup.add(cHeadGroup);
 
-    // Arms (reaching UPWARDS)
-    const cbArmGeo = new THREE.BoxGeometry(0.003, 0.045, 0.012);
-    const cbArmL = new THREE.Mesh(cbArmGeo, cBracketMat);
-    cbArmL.position.set(-0.0145, 0.0335, 0);
-    cPanGroup.add(cbArmL);
-    const cbArmR = new THREE.Mesh(cbArmGeo, cBracketMat);
-    cbArmR.position.set(0.0145, 0.0335, 0);
-    cPanGroup.add(cbArmR);
+    if (sharedHeadGeo) {
+      cHeadGroup.add(new THREE.Mesh(sharedHeadGeo, bodyMat));
+    } else {
+      for (const hg of headParts) cHeadGroup.add(new THREE.Mesh(hg, bodyMat));
+    }
+    cHeadGroup.add(new THREE.Mesh(snootGeo, snootMat));
+    cHeadGroup.add(new THREE.Mesh(rearCapGeo, snootMat));
 
-    const headGroup = new THREE.Group();
-    headGroup.position.y = 0.054; // Upper pivot point clears the arms
-    cPanGroup.add(headGroup);
-
-    // Pivot pins
-    const cPinGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.034, 8);
-    cPinGeo.rotateZ(Math.PI / 2);
-    const cPin = new THREE.Mesh(cPinGeo, cBracketMat);
-    headGroup.add(cPin);
-
-    const cBodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.3 });
-
-    const cBodySegments = isMobileScene ? 8 : 16;
-    const cBodyGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.04, cBodySegments);
-    cBodyGeo.rotateX(Math.PI / 2);
-    const cBody = new THREE.Mesh(cBodyGeo, cBodyMat);
-    headGroup.add(cBody);
-
-    const cBezelGeo = new THREE.TorusGeometry(0.012, 0.0015, isMobileScene ? 4 : 8, isMobileScene ? 8 : 16);
-    const cBezel = new THREE.Mesh(cBezelGeo, cBodyMat);
-    cBezel.position.z = -0.02;
-    headGroup.add(cBezel);
-
-    const cLensGeo = new THREE.CircleGeometry(0.01, isMobileScene ? 8 : 16);
-    const cLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    const cLens = new THREE.Mesh(cLensGeo, cLensMat);
-    cLens.position.z = -0.0205;
-    headGroup.add(cLens);
-
-    // Center beam (volumetric light straight down onto the PCB)
-    const cDist = 3.8;
-    const cWide = 0.145;
-    const cBeamGeo = new THREE.CylinderGeometry(0.011, cWide, cDist, isMobileScene ? 12 : 20, 1, true);
-    cBeamGeo.rotateX(Math.PI / 2);
-    cBeamGeo.translate(0, 0, -cDist / 2 - 0.0205);
-    const cBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      alphaMap: getBeamAlphaMap(),
-      transparent: true,
-      opacity: 0.065,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide
+    const cLensMat = new THREE.MeshStandardMaterial({
+      color: 0x0f131b,
+      metalness: 0.12,
+      roughness: 0.14,
+      envMapIntensity: 0.55,
+      emissive: new THREE.Color(0xf7faff),
+      emissiveMap: fresnelLensTex,
+      emissiveIntensity: 0.0,
+      side: THREE.FrontSide
     });
-    const cBeam = new THREE.Mesh(cBeamGeo, cBeamMat);
-    headGroup.add(cBeam); // added to headGroup so it rotates with head
+    const cLens = new THREE.Mesh(lensGeo, cLensMat);
+    cLens.position.z = 0.0148;
+    cHeadGroup.add(cLens);
+
+    let cBeamMat = null;
+    let cGlareMat = null;
+    if (isMainScene) {
+      cBeamMat = createStageBeamMaterial(0xf7faff, 0.30, FLOOR_Y);
+      const cBeam = new THREE.Mesh(beamGeo, cBeamMat);
+      cBeam.renderOrder = 10;
+      cHeadGroup.add(cBeam);
+
+      cGlareMat = createLensGlareMaterial(0xf7faff, 0.062, 0.82);
+      const cGlare = new THREE.Mesh(glareGeo, cGlareMat);
+      cGlare.position.z = 0.0205;
+      cGlare.renderOrder = 12;
+      cHeadGroup.add(cGlare);
+    }
+
+    // Center beacon starts angled cleanly above the truss (+26°) so it never clips its own base or crossbars,
+    // then spirals smoothly upward 1.25 turns to straight UP (+90°) during Phase 2.
+    const CENTER_START_PAN = Math.PI * 0.75;
+    const CENTER_END_PAN = CENTER_START_PAN + Math.PI * 2.5;
+    const CENTER_START_ELEV = 0.45; // +26°
+    const CENTER_END_ELEV = Math.PI * 0.5; // +90° straight up
+
+    cPanGroup.rotation.y = isMainScene ? CENTER_START_PAN : CENTER_END_PAN;
+    cHeadGroup.rotation.x = isMainScene ? -CENTER_START_ELEV : -CENTER_END_ELEV;
 
     targetScene.add(centerGroup);
 
-    const cTarget = new THREE.Object3D();
-    cTarget.position.set(0, -3.6, 0); // straight down to PCB
-    targetScene.add(cTarget);
-    headGroup.lookAt(cTarget.position); // Only head looks down, bracket stays fixed
-
-    // Real center SpotLight removed to enhance diagonal shadows
-
     if (isMainScene) {
       stageSpots.push({
-        target: cTarget,
+        isCenter: true,
         panGroup: cPanGroup,
-        head: headGroup,
+        head: cHeadGroup,
+        lensMat: cLensMat,
         beamMat: cBeamMat,
-        baseOpacity: 0.04,
-        baseX: 0,
-        baseZ: 0,
+        glareMat: cGlareMat,
+        floorPool: null,
+        baseIntensity: 0.30,
+        pivotX: 0,
+        pivotY: trussY + 0.052,
+        pivotZ: 0,
         srcX: 0,
-        srcZ: 0
+        srcZ: 0,
+        startPan: CENTER_START_PAN,
+        endPan: CENTER_END_PAN,
+        startElev: CENTER_START_ELEV,
+        endElev: CENTER_END_ELEV
       });
 
-      // Sort lights counter-clockwise
+      // Sort perimeter lights TRUE counter-clockwise from above, starting at Front-Left (-half, +half).
+      // Why: Intro camera sweeps left->right (CCW orbit around Y), which makes the truss appear to rotate
+      // clockwise on screen (front rail drifts right->left, back rail drifts left->right).
+      // Chasing lights CCW from Front-Left -> Front-Right -> Back-Right -> Back-Left runs strictly
+      // counter-current to the camera's apparent truss motion on every rail, making sequential ignition
+      // immediately legible from the very first light. Center beacon always ignites last.
+      const TAU = Math.PI * 2;
+      const startShift = Math.PI / 4 + 0.001; // places Front-Left (-half, +half) cleanly at key ≈ 0
       stageSpots.sort((a, b) => {
-        if (a.srcX === 0 && a.srcZ === 0) return 1; // Center light goes last
-        if (b.srcX === 0 && b.srcZ === 0) return -1;
-        const angleA = Math.atan2(a.srcZ, a.srcX);
-        const angleB = Math.atan2(b.srcZ, b.srcX);
-        return angleA - angleB;
+        if (a.isCenter) return 1;
+        if (b.isCenter) return -1;
+        const keyA = (Math.atan2(a.srcX, a.srcZ) + startShift + TAU) % TAU;
+        const keyB = (Math.atan2(b.srcX, b.srcZ) + startShift + TAU) % TAU;
+        return keyA - keyB;
       });
     }
   }
@@ -1452,18 +1666,17 @@
       revealScene.environment = null;
     }
 
-    // Dispose reveal renderer
-    if (revealRenderer) {
-      revealRenderer.dispose();
-    }
-
-    // Remove reveal canvas
+    // Remove reveal canvas and defer context teardown until after fade-out
+    // so main-scene Frame 1 never stalls waiting on WebGL context #2 disposal.
     if (revealCanvas && revealCanvas.parentNode) {
       revealCanvas.style.pointerEvents = 'none';
       revealCanvas.style.opacity = '0';
       setTimeout(() => {
+        if (revealRenderer) revealRenderer.dispose();
         if (revealCanvas.parentNode) revealCanvas.parentNode.removeChild(revealCanvas);
-      }, 400);
+      }, 420);
+    } else if (revealRenderer) {
+      revealRenderer.dispose();
     }
 
     // Remove skip button
@@ -1508,7 +1721,9 @@
     camera.position.setFromSpherical(introFrom).add(controls.target);
     camera.lookAt(controls.target);
 
-    introCamStartTime = performance.now();
+    introCamElapsed = 0;
+    lightIntroElapsed = 0;
+    _pcb3dLastTime = 0;
     introCamRunning = true;
     controls.enabled = false; // 비행 중에는 조작 잠금 (끝나면 해제)
 
@@ -1527,9 +1742,10 @@
   }
 
   // animate()에서 매 프레임 호출 — controls.update() 뒤에 적용해야 덮어쓰기가 안 됨
-  function updateIntroFlight() {
+  function updateIntroFlight(dtSec) {
     if (!introCamRunning) return;
-    const k = Math.min((performance.now() - introCamStartTime) / INTRO_CAM_DURATION, 1);
+    introCamElapsed += dtSec * 1000;
+    const k = Math.min(introCamElapsed / INTRO_CAM_DURATION, 1);
     const e = easeInOutCubic(k);
     const s = new THREE.Spherical(
       introFrom.radius + (introTo.radius - introFrom.radius) * e,
@@ -1618,6 +1834,13 @@
       _perfPrevNow = nowPerf;
     }
 
+    const now = performance.now();
+    const time = now * 0.001;
+    // Frame 1 starts at dt = 0 so both the intro camera flight and sequential spotlight ignition
+    // begin cleanly at t = 0 and never skip frames if GPU/context cleanup stalls Frame 1.
+    const dt = _pcb3dLastTime ? Math.min((now - _pcb3dLastTime) / 1000, 0.05) : 0;
+    _pcb3dLastTime = now;
+
     controls.update();
     // Prevent panning or orbiting below the floor plane so the floor never clips the PCB
     if (controls.target.y < FLOOR_Y + 0.03) {
@@ -1626,91 +1849,109 @@
     if (camera.position.y < FLOOR_Y + 0.02) {
       camera.position.y = FLOOR_Y + 0.02;
     }
-    updateIntroFlight(); // 컨트롤이 계산한 위치를 인트로 비행 경로로 덮어씀
+    updateIntroFlight(dt); // 컨트롤이 계산한 위치를 인트로 비행 경로로 덮어씀
 
     if (pcbModel) {
-      if (lightIntroStartTime === null) {
-        lightIntroStartTime = Date.now();
-      }
+      lightIntroElapsed += dt;
+      const introElapsed = lightIntroElapsed; // clamped frame-time in seconds
 
-      const now = Date.now();
-      const time = now * 0.001;
-      const dt = _pcb3dLastTime ? Math.min((now - _pcb3dLastTime) / 1000, 0.05) : 1 / 60;
-      _pcb3dLastTime = now;
+      // Phase 1: Sequential Turn-On (0.0 to 2.0 seconds) with short, crisp warm-up fade per fixture
+      const phase1Duration = 2.0;
+      const perimeterCount = Math.max(stageSpots.length - 1, 1);
 
-      const introElapsed = (now - lightIntroStartTime) / 1000.0; // in seconds
-
-      // Phase 1: Sequential Turn-On (0.0 to 2.0 seconds)
-      const turnOnProgress = Math.min(Math.max(introElapsed / 2.0, 0), 1);
-
-      // Phase 2: Simultaneous Swing-Down (2.0 to 3.5 seconds)
-      const swingElapsed = Math.max(introElapsed - 2.0, 0);
+      // Phase 2: Simultaneous DMX Pan/Tilt Sweep-Up (2.0 to 3.5 seconds)
+      const swingElapsed = Math.max(introElapsed - phase1Duration, 0);
       const swingProgress = Math.min(Math.max(swingElapsed / 1.5, 0), 1);
       const ease = 1 - Math.pow(1 - swingProgress, 4);
+
+      // Subtle synchronized stage power-up boost on the key spotlight (85% -> 100%)
+      if (stageKeySpot) {
+        const stagePower = Math.min(Math.max(introElapsed / phase1Duration, 0), 1);
+        stageKeySpot.intensity = 5.5 + 1.0 * (stagePower * stagePower * (3 - 2 * stagePower));
+      }
 
       pcbModel.position.y = homeModelY + Math.sin(time * 1.2) * 0.005;
       if (turntableGroup) {
         turntableGroup.rotation.y += 0.18 * dt; // 바닥 원판과 PCB가 함께 회전 (시간 기반)
       }
 
-      // ── Stage Spotlights: fade in and align animation ──
+      // ── Stage Spotlights: mechanical pan/tilt sweep + short crisp sequential ignition ──
+      const BEAM_DIST = 2.45;
+      const BEAM_R_TOP = 0.0104;
+      const BEAM_R_BOT = 0.135;
+
       for (let i = 0; i < stageSpots.length; i++) {
         const s = stageSpots[i];
 
-        // Final fixed target position (criss-cross on the floor)
-        const sweepX = s.baseX;
-        const sweepZ = s.baseZ;
-        const sweepY = -3.6;
-
-        // Starting Keyframe: target is high up and rotated 90 degrees sideways
-        // This forces the panGroup to start at a different horizontal angle and sweep smoothly!
-        let startX = -s.srcZ * 5.0;
-        let startY = 2.0;
-        let startZ = s.srcX * 5.0;
-
-        if (s.srcX === 0 && s.srcZ === 0) {
-          // Center light finishes earlier than the others (at 60% of the animation duration)
+        // Mechanical Pan (Y) + Tilt (-X) interpolation (zero gimbal lock, zero yoke/truss clipping)
+        let curPan, curElev;
+        if (s.isCenter) {
           const centerSwingProgress = Math.min(swingProgress / 0.6, 1.0);
           const centerEase = 1 - Math.pow(1 - centerSwingProgress, 4);
-
-          // Center light: Start pointing UP (10.0) and spiral downwards to point straight DOWN (-5.0)
-          const startAngle = Math.PI; // 180 degrees opposite start
-          const endAngle = Math.PI + Math.PI * 2.5; // Spins around 1.25 times
-          const currentAngle = startAngle + (endAngle - startAngle) * centerEase;
-
-          const startHeight = 10.0; // UP (180 opposite of DOWN)
-          const endHeight = -5.0;   // DOWN (180 opposite of UP)
-          const currentHeight = startHeight + (endHeight - startHeight) * centerEase;
-
-          // Shrink radius to near zero at the end so it points perfectly straight down!
-          const currentRadius = 2.0 * (1.0 - centerEase) + 0.001;
-
-          s.target.position.x = Math.cos(currentAngle) * currentRadius;
-          s.target.position.y = currentHeight;
-          s.target.position.z = Math.sin(currentAngle) * currentRadius;
+          curPan = s.startPan + (s.endPan - s.startPan) * centerEase;
+          curElev = s.startElev + (s.endElev - s.startElev) * centerEase;
         } else {
-          // Interpolate between start and sweep using the ease curve
-          s.target.position.x = startX + (sweepX - startX) * ease;
-          s.target.position.y = startY + (sweepY - startY) * ease;
-          s.target.position.z = startZ + (sweepZ - startZ) * ease;
+          curPan = s.startPan + (s.endPan - s.startPan) * ease;
+          curElev = s.startElev + (s.endElev - s.startElev) * ease;
         }
 
-        if (s.panGroup && s.panGroup.parent) {
-          const pPos = s.panGroup.parent.position;
-          if (Math.abs(s.target.position.x - pPos.x) > 0.001 || Math.abs(s.target.position.z - pPos.z) > 0.001) {
-            s.panGroup.lookAt(s.target.position.x, pPos.y, s.target.position.z);
+        s.panGroup.rotation.y = curPan;
+        s.head.rotation.x = -curElev;
+
+        // Short crisp fade-in per light:
+        // - 20 perimeter spots stagger across 0.00s..1.56s (~82ms apart), each fading in over 0.22s
+        // - Center beacon ignites last over 1.74s..2.00s (0.26s) right before Phase 2 sweep
+        let lightFade;
+        if (s.isCenter) {
+          const raw = Math.min(Math.max((introElapsed - 1.74) / 0.26, 0), 1);
+          lightFade = raw * raw * (3 - 2 * raw);
+        } else {
+          const fadeSec = 0.22;
+          const startSec = (i / Math.max(perimeterCount - 1, 1)) * 1.56;
+          const raw = Math.min(Math.max((introElapsed - startSec) / fadeSec, 0), 1);
+          lightFade = raw * raw * (3 - 2 * raw);
+        }
+
+        // Synchronize recessed Fresnel lens, volumetric shaft, optical aperture glare & floor light pool
+        if (s.lensMat) {
+          s.lensMat.emissiveIntensity = 2.5 * lightFade;
+        }
+        if (s.beamMat && s.beamMat.uniforms) {
+          s.beamMat.uniforms.uFade.value = lightFade;
+          s.beamMat.uniforms.uTime.value = time;
+        }
+        if (s.glareMat && s.glareMat.uniforms) {
+          s.glareMat.uniforms.uFade.value = lightFade;
+        }
+
+        // Project realistic soft elliptical light pool onto the turntable floor when aimed downward
+        if (s.floorPool) {
+          const cosE = Math.cos(curElev);
+          const dy = Math.sin(curElev);
+          if (lightFade > 0.005 && dy < -0.08) {
+            const dx = Math.sin(curPan) * cosE;
+            const dz = Math.cos(curPan) * cosE;
+            const hitDist = (FLOOR_Y - s.pivotY) / dy;
+            const hitX = s.pivotX + dx * hitDist;
+            const hitZ = s.pivotZ + dz * hitDist;
+            const rFloor = Math.hypot(hitX, hitZ);
+            if (hitDist > 0.05 && rFloor < 0.84) {
+              const beamRadius = BEAM_R_TOP + (BEAM_R_BOT - BEAM_R_TOP) * Math.min(hitDist / BEAM_DIST, 1);
+              const minorDiam = beamRadius * 4.4;
+              const stretch = 1.0 / Math.max(0.32, -dy);
+              const edgeFade = 1.0 - Math.max(0, Math.min(1, (rFloor - 0.62) / 0.22));
+              const angleFade = Math.min(1, (-dy - 0.08) / 0.30);
+              s.floorPool.visible = true;
+              s.floorPool.position.set(hitX, FLOOR_Y + 0.0013, hitZ);
+              s.floorPool.rotation.y = curPan;
+              s.floorPool.scale.set(minorDiam, minorDiam * stretch, 1);
+              s.floorPool.material.opacity = lightFade * angleFade * edgeFade * 0.20;
+            } else {
+              s.floorPool.visible = false;
+            }
+          } else {
+            s.floorPool.visible = false;
           }
-        }
-        s.head.lookAt(s.target.position);
-
-        // Update fake beam opacity: sequential smooth fade in!
-        if (s.beamMat) {
-          const fadeDuration = 0.5; // fade over 50% of the Phase 1 duration for a softer look
-          const turnOnThreshold = i * ((1.0 - fadeDuration) / Math.max(stageSpots.length - 1, 1));
-          let lightFade = Math.min(Math.max((turnOnProgress - turnOnThreshold) / fadeDuration, 0), 1);
-          // Apply smoothstep easing to eliminate stepped/jerky transitions
-          lightFade = lightFade * lightFade * (3 - 2 * lightFade);
-          s.beamMat.opacity = s.baseOpacity * lightFade;
         }
       }
 
@@ -1845,23 +2086,232 @@
     return new THREE.CanvasTexture(c);
   }
 
-  function getBeamAlphaMap() {
-    if (sharedBeamAlphaMap) return sharedBeamAlphaMap;
+  function mergeStaticParts(geometries) {
+    if (typeof THREE.mergeGeometries !== 'function' || !geometries || geometries.length === 0) {
+      return null;
+    }
+    const normalized = geometries.map((raw) => {
+      const g = raw.index ? raw.toNonIndexed() : raw.clone();
+      for (const attr of Object.keys(g.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') {
+          g.deleteAttribute(attr);
+        }
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) {
+        const count = g.attributes.position.count;
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+      return g;
+    });
+    const merged = THREE.mergeGeometries(normalized, false);
+    normalized.forEach((g) => g.dispose());
+    if (merged) {
+      geometries.forEach((g) => g.dispose());
+    }
+    return merged;
+  }
+
+  function getFresnelLensTexture() {
+    if (sharedFresnelLensTex) return sharedFresnelLensTex;
+    const size = 128;
     const c = document.createElement('canvas');
-    c.width = 4; c.height = 128;
+    c.width = size; c.height = size;
     const ctx = c.getContext('2d');
-    // Three.js alphaMap reads the green channel luminance (black=0 transparent, white=255 opaque)
+    const half = size / 2;
+
     ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, 4, 128);
-    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    ctx.fillRect(0, 0, size, size);
+
+    // Hot optical core fading radially toward outer bevel
+    const g = ctx.createRadialGradient(half, half, 2, half, half, half);
     g.addColorStop(0.0, '#ffffff');
-    g.addColorStop(0.35, '#b0b0b0');
-    g.addColorStop(0.72, '#383838');
+    g.addColorStop(0.32, '#f2f2f2');
+    g.addColorStop(0.65, '#9a9a9a');
+    g.addColorStop(0.88, '#383838');
     g.addColorStop(1.0, '#000000');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 4, 128);
-    sharedBeamAlphaMap = new THREE.CanvasTexture(c);
-    return sharedBeamAlphaMap;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle concentric Fresnel prism grooves
+    ctx.lineWidth = 1.5;
+    for (let r = 14; r < half - 4; r += 9) {
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.beginPath();
+      ctx.arc(half, half, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.beginPath();
+      ctx.arc(half, half, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    sharedFresnelLensTex = new THREE.CanvasTexture(c);
+    sharedFresnelLensTex.colorSpace = THREE.SRGBColorSpace;
+    return sharedFresnelLensTex;
+  }
+
+  function getFloorPoolTexture() {
+    if (sharedFloorPoolTex) return sharedFloorPoolTex;
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const half = size / 2;
+    const g = ctx.createRadialGradient(half, half, 1, half, half, half);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    g.addColorStop(0.28, 'rgba(255, 255, 255, 0.55)');
+    g.addColorStop(0.62, 'rgba(255, 255, 255, 0.14)');
+    g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    sharedFloorPoolTex = new THREE.CanvasTexture(c);
+    sharedFloorPoolTex.colorSpace = THREE.SRGBColorSpace;
+    return sharedFloorPoolTex;
+  }
+
+  function createStageBeamMaterial(hexColor, intensity, floorY) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(hexColor) },
+        uIntensity: { value: intensity },
+        uFade: { value: 0.0 },
+        uFloorY: { value: floorY },
+        uTime: { value: 0.0 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vBeamAxis;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vBeamAxis = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uIntensity;
+        uniform float uFade;
+        uniform float uFloorY;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vBeamAxis;
+        void main() {
+          if (uFade <= 0.001) discard;
+          // t = 0 at lens mouth, t = 1 at far end of beam
+          float t = clamp(1.0 - vUv.y, 0.0, 1.0);
+
+          // Analytical smooth aperture entry + physical inverse-square atmospheric decay + clean far-tip zero
+          float nearFade = smoothstep(0.0, 0.025, t);
+          float farFade = smoothstep(1.0, 0.62, t);
+          float distFalloff = pow(1.0 - t, 2.75) * farFade / (1.0 + t * 4.2);
+          float axial = nearFade * distFalloff;
+
+          // View-dependent Fresnel soft edge + tight collimated hot core (eliminates hard cone edges)
+          vec3 N = normalize(vWorldNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(dot(N, V), 0.0, 1.0);
+          float softEdge = pow(ndv, 2.15);
+          float hotCore = pow(ndv, 6.5) * exp(-t * 4.0);
+
+          // Dissolve cylinder wall when viewed obliquely/head-on so far open rim never forms an outline artifact
+          float axisAlign = abs(dot(normalize(vBeamAxis), V));
+          float angleFade = 1.0 - smoothstep(0.58, 0.92, axisAlign);
+
+          // Softly dissolve beam right at the metallic turntable floor plane (no razor-sharp depth cut)
+          float rFloor = length(vWorldPos.xz);
+          float onFloor = 1.0 - smoothstep(0.80, 0.87, rFloor);
+          float floorClip = mix(1.0, smoothstep(uFloorY - 0.002, uFloorY + 0.036, vWorldPos.y), onFloor);
+
+          // Ultra-subtle slow drifting stage haze shimmer
+          float haze = 0.91 + 0.09 * sin(vWorldPos.y * 15.0 - uTime * 1.1 + vWorldPos.x * 10.0 + vWorldPos.z * 8.0)
+                            * cos(vWorldPos.x * 8.5 + vWorldPos.z * 12.0 + uTime * 0.65);
+
+          float profile = softEdge * 0.58 + hotCore * 0.66;
+          float alpha = clamp(axial * profile * angleFade * floorClip * haze * uIntensity * uFade, 0.0, 0.82);
+          if (alpha <= 0.001) discard;
+
+          // Subtle filament warm-up tint during early ignition + hot white center spine
+          float warmShift = (1.0 - smoothstep(0.0, 0.45, uFade)) * 0.28;
+          vec3 baseCol = mix(uColor, vec3(1.0, 0.85, 0.66), warmShift);
+          float coreRatio = hotCore / max(profile, 0.001);
+          vec3 col = mix(baseCol, vec3(1.0), clamp(coreRatio * 0.55, 0.0, 0.65));
+
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide
+    });
+  }
+
+  function createLensGlareMaterial(hexColor, size, strength) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(hexColor) },
+        uSize: { value: size },
+        uStrength: { value: strength },
+        uFade: { value: 0.0 }
+      },
+      vertexShader: `
+        uniform float uSize;
+        uniform float uFade;
+        varying vec2 vUv;
+        varying float vFacing;
+        void main() {
+          vUv = uv;
+          vec3 centerWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 beamDir = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+          vec3 toCam = normalize(cameraPosition - centerWorld);
+          float facing = dot(beamDir, toCam);
+          vFacing = facing;
+          float sz = uSize * mix(0.62, 1.25, smoothstep(-0.1, 0.95, facing)) * (0.45 + 0.55 * uFade);
+          vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+          vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+          vec3 worldPos = centerWorld + toCam * 0.004 + (camRight * position.x + camUp * position.y) * sz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uStrength;
+        uniform float uFade;
+        varying vec2 vUv;
+        varying float vFacing;
+        void main() {
+          if (uFade <= 0.001) discard;
+          // Hidden when viewing the dark rear housing of the spotlight
+          float vis = smoothstep(-0.10, 0.42, vFacing);
+          if (vis <= 0.001) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float core = exp(-r * r * 14.0);
+          float halo = exp(-r * 3.8) * (1.0 - smoothstep(0.62, 1.0, r));
+          float rayH = exp(-abs(p.y) * 14.0) * exp(-abs(p.x) * 3.2);
+          float rayV = exp(-abs(p.x) * 14.0) * exp(-abs(p.y) * 3.2);
+          float glint = (rayH + rayV * 0.65) * 0.24 * smoothstep(0.22, 0.95, vFacing);
+          float alpha = clamp((core * 0.95 + halo * 0.42 + glint) * vis * uFade * uStrength, 0.0, 0.92);
+          if (alpha <= 0.001) discard;
+          vec3 col = mix(uColor, vec3(1.0), clamp(core * 0.85, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending
+    });
   }
 
   function createAmbientDust(count) {

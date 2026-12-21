@@ -77,6 +77,7 @@
   // ── REVEAL TIMING (ms) ──
   const T_APPEAR = 0;         // Model fades in
   const T_SWAY_START = 500;   // Begin elegant sway
+  const T_ALIGN = 550;        // Snap showcase to top once 0.5s fade-in is opaque
   const T_SWAY_END = 2600;    // End of elegant presentation (~2.1s)
   const T_FLY_START = 2600;   // Begin fading out
   const T_FLY_END = 3400;     // Fade complete
@@ -944,12 +945,58 @@
   //  REVEAL ANIMATION — Fullscreen, Elegant Sway
   // ─────────────────────────────────────────────
 
+  function getShowcaseTargetScrollY() {
+    const showcaseEl = container.closest('.pcb-showcase') || container;
+    if (!showcaseEl) return null;
+    // Walk offsetParent chain so CSS transforms (e.g. [data-animate="fade-up"] translateY(30px))
+    // never skew the resting top coordinate of the showcase section.
+    let top = 0;
+    let node = showcaseEl;
+    while (node) {
+      top += node.offsetTop;
+      node = node.offsetParent;
+      if (node) top += node.clientTop || 0;
+    }
+    const navEl = document.querySelector('.nav');
+    const navHeight = navEl ? navEl.getBoundingClientRect().height : 0;
+    return Math.max(0, Math.round(top - navHeight));
+  }
+
+  function alignShowcaseToTop() {
+    const showcaseEl = container.closest('.pcb-showcase') || container;
+    if (!showcaseEl) return;
+    // Reveal the section immediately so it never stays hidden behind the fading overlay
+    if (showcaseEl.hasAttribute('data-animate')) {
+      showcaseEl.classList.add('is-visible');
+    }
+    const rawTargetY = getShowcaseTargetScrollY();
+    if (rawTargetY === null) return;
+    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const targetY = Math.min(rawTargetY, maxScrollY);
+    if (Math.abs(window.scrollY - targetY) <= 1) return;
+
+    const rootStyle = document.documentElement.style;
+    const prevBehavior = rootStyle.scrollBehavior;
+    rootStyle.scrollBehavior = 'auto';
+    try {
+      window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+    } catch (_) {
+      window.scrollTo(0, targetY);
+    }
+    rootStyle.scrollBehavior = prevBehavior;
+  }
+
   function startReveal() {
     revealRunning = true;
     controls.enabled = false;
     controls.autoRotate = false;
 
-    // Lock page scrolling
+    // Lock page scrolling while compensating scrollbar width so layout/offsetTop never shifts
+    const scrollbarW = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    const prevBodyPaddingRight = document.body.style.paddingRight;
+    if (scrollbarW > 0) {
+      document.body.style.paddingRight = `${scrollbarW}px`;
+    }
     document.body.classList.add('pcb-reveal-active');
 
     // Clone the model into the reveal scene
@@ -1075,6 +1122,8 @@
       canvas: revealCanvas,
       renderer: revealRenderer,
       baseZ: zDist,
+      aligned: false,
+      prevBodyPaddingRight: prevBodyPaddingRight,
       dismissing: false,
       dismissStart: 0,
       flingX: 0,
@@ -1094,6 +1143,10 @@
 
     function triggerDismiss(flingX, flingY, spinDir) {
       if (!revealRunning || revealState.dismissing) return;
+      if (!revealState.aligned) {
+        revealState.aligned = true;
+        alignShowcaseToTop();
+      }
       revealState.dismissing = true;
       revealState.dismissStart = performance.now();
       revealState.flingX = flingX;
@@ -1241,6 +1294,13 @@
     }
 
     const t = now - revealStartTime;
+
+    // Align the A.RM.I PCB section to the top once the overlay fade-in is opaque
+    // so the revealed page underneath is already framed at the showcase section.
+    if (!state.aligned && t >= T_ALIGN) {
+      state.aligned = true;
+      alignShowcaseToTop();
+    }
 
     // ─── Phase 1: Appear (0 ~ 500ms) ───
     // Model fades in (CSS transition), camera settles
@@ -1399,6 +1459,7 @@
 
     // Remove reveal canvas
     if (revealCanvas && revealCanvas.parentNode) {
+      revealCanvas.style.pointerEvents = 'none';
       revealCanvas.style.opacity = '0';
       setTimeout(() => {
         if (revealCanvas.parentNode) revealCanvas.parentNode.removeChild(revealCanvas);
@@ -1414,8 +1475,14 @@
     // Show the main canvas
     renderer.domElement.style.opacity = '1';
 
-    // Unlock scrolling
+    // Unlock scrolling & restore scrollbar width, then re-verify top alignment
     document.body.classList.remove('pcb-reveal-active');
+    if (revealCanvas && revealCanvas.__state) {
+      document.body.style.paddingRight = revealCanvas.__state.prevBodyPaddingRight || '';
+    } else {
+      document.body.style.paddingRight = '';
+    }
+    alignShowcaseToTop();
 
     // Enable controls
     controls.enabled = true;

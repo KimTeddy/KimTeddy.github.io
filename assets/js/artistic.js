@@ -376,17 +376,28 @@
       }
 
       if (isFalling) {
-        velY += GRAVITY * dt;
+        const radius = 16;
+        const floorY = window.innerHeight - radius;
+        const viewportW = document.documentElement.clientWidth;
+        const settleVel = Math.max(0.6, GRAVITY * dt * 1.2);
+        const alreadyResting = followerY >= floorY - 0.5 && Math.abs(velY) < settleVel;
+
+        if (!alreadyResting) {
+          velY += GRAVITY * dt;
+        }
         velX *= Math.pow(FRICTION, dt); // Air resistance
         followerX += velX * dtN;
         followerY += velY * dtN;
 
-        const radius = 16;
-        const viewportW = document.documentElement.clientWidth;
-        // Bounce off bottom
-        if (followerY > window.innerHeight - radius) {
-          followerY = window.innerHeight - radius;
-          velY *= bounce;
+        // Bounce off bottom (snap to rest once rebound velocity drops below gravity-step floor)
+        if (followerY >= floorY) {
+          followerY = floorY;
+          if (Math.abs(velY) < settleVel) {
+            velY = 0;
+          } else {
+            velY *= bounce;
+            if (Math.abs(velY) < settleVel) velY = 0;
+          }
           velX *= Math.pow(GROUND_FRICTION, dt); // Ground friction
         }
         // Bounce off sides (use clientWidth so ball never clips behind scrollbar)
@@ -398,10 +409,7 @@
           velX *= bounce;
         }
         
-        // Stop tiny jitters
-        if (Math.abs(velY) < 0.1 && followerY > window.innerHeight - radius - 1) {
-          velY = 0;
-        }
+        // Stop tiny horizontal jitters
         if (Math.abs(velX) < 0.1) {
           velX = 0;
         }
@@ -638,7 +646,9 @@
       const wasHidden = isNearScrollbar || morphMode !== 'circle';
       pointerExitedToScrollbar = false;
       isNearScrollbar = false;
-      document.documentElement.classList.remove('scrollbar-active');
+      if (document.documentElement.dataset.bearScrollbar !== '1') {
+        document.documentElement.classList.remove('scrollbar-active');
+      }
       if (wasHidden) {
         exitNativeCursor(true);
         const radius = 16;
@@ -714,6 +724,9 @@
           document.documentElement.classList.remove('scrollbar-active');
         }
         exitNativeCursor(false);
+      }
+      if (isFalling) {
+        startFollowerLoop();
       }
     });
 
@@ -975,6 +988,7 @@
           overlay.remove();
           isBlackoutActive = false;
           if (!firstMove) updateScrollbarProximity(mouseX, true);
+          if (originEl && typeof originEl.focus === 'function') originEl.focus();
         };
       }
 

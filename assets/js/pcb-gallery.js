@@ -167,7 +167,7 @@
         else hallEnvMap.dispose();
       }
       hallEnvMap = createHallEnvMap(renderer);
-      if (hallEnvMap) scene.environment = hallEnvMap;
+      scene.environment = hallEnvMap || null;
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
       startLoop();
     }, false);

@@ -1672,7 +1672,7 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const nextW = Math.max(2, Math.round(w * dpr));
     const nextH = Math.max(2, Math.round(h * dpr));
-    if (canvas.width === nextW && canvas.height === nextH) return;
+    if (sceneFBO && canvas.width === nextW && canvas.height === nextH) return;
     canvas.width = nextW;
     canvas.height = nextH;
     rebuildFBOs(canvas.width, canvas.height);

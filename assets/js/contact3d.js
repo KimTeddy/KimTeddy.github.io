@@ -28,11 +28,13 @@
   let lastTitleScroll = -1;
   let titleOverlayEl = null;
   let contextLost = false;
+  let initialized = false;
   let contactRafId = 0;
   let lastFrameTime = 0;
   let letterTextures = [];
 
   if (init()) {
+    initialized = true;
     startContactLoop();
   }
 
@@ -330,10 +332,9 @@
   }
 
   function startContactLoop() {
-    if (!contactRafId && !document.hidden) {
-      lastFrameTime = 0;
-      contactRafId = requestAnimationFrame(animate);
-    }
+    if (!initialized || contactRafId || document.hidden) return;
+    lastFrameTime = 0;
+    contactRafId = requestAnimationFrame(animate);
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

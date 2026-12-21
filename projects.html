@@ -130,7 +130,7 @@
                 card.tabIndex = 0;
                 card.setAttribute('aria-label', (p.title || '프로젝트') + ' 상세 보기');
                 card.addEventListener('click', function (e) {
-                  if (e.target.closest('.link-icons a')) return;
+                  if (e.target.closest('.link-icons a, video[controls]')) return;
                   if (e.metaKey || e.ctrlKey || e.shiftKey) {
                     window.open(pageUrl, '_blank', 'noopener,noreferrer');
                   } else {
@@ -138,7 +138,7 @@
                   }
                 });
                 card.addEventListener('auxclick', function (e) {
-                  if (e.button === 1 && !e.target.closest('.link-icons a')) {
+                  if (e.button === 1 && !e.target.closest('.link-icons a, video[controls]')) {
                     e.preventDefault();
                     window.open(pageUrl, '_blank', 'noopener,noreferrer');
                   }

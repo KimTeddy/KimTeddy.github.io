@@ -148,7 +148,7 @@
         else studioEnvMap.dispose();
       }
       studioEnvMap = createStudioEnvMap(renderer);
-      if (studioEnvMap) scene.environment = studioEnvMap;
+      scene.environment = studioEnvMap || null;
       if (fallbackImg) fallbackImg.style.display = 'none';
       if (ctxNotice) { ctxNotice.remove(); ctxNotice = null; }
       if (isInView && revealComplete && !animationId) animate();

@@ -39,7 +39,8 @@
     if (p && typeof p.catch === 'function') p.catch(function () { /* 자동재생 차단 시 poster 유지 */ });
   }
 
-  // 수동 재생 모드: preload="none"을 유지한 채 source를 연결해 네이티브 재생 버튼이 정상 동작하도록 한다
+  // 수동 재생 모드: preload="none" 설정 후 video.load()로 리소스 선택 알고리즘을 실행해
+  // 네트워크 전송 없이(NETWORK_IDLE) 네이티브 재생 버튼이 정상 동작하도록 한다
   function setupManual(video) {
     if (video.dataset.lazyInit) return;
     video.dataset.lazyInit = '1';
@@ -47,7 +48,7 @@
     video.removeAttribute('autoplay');
     video.preload = 'none';
     video.controls = true;
-    attachSources(video, false);
+    attachSources(video, true);
   }
 
   var observer = null;

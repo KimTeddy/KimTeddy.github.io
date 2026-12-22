@@ -59,7 +59,6 @@
 
   // Reveal state
   let revealRunning = false;
-  let revealStartTime = 0;
   let skipBtn = null;
 
   // ── Intro camera flight (curved zoom-in once the reveal overlay is gone) ──
@@ -83,7 +82,6 @@
   // ── REVEAL TIMING (ms) ──
   const T_APPEAR = 0;         // Model fades in
   const T_SWAY_START = 500;   // Begin elegant sway
-  const T_ALIGN = 550;        // Snap showcase to top once 0.5s fade-in is opaque
   const T_SWAY_END = 2600;    // End of elegant presentation (~2.1s)
   const T_FLY_START = 2600;   // Begin fading out
   const T_FLY_END = 3400;     // Fade complete
@@ -1144,7 +1142,22 @@
     return Math.max(0, Math.round(top - navHeight));
   }
 
-  function alignShowcaseToTop() {
+  let alignScrollRaf = null;
+  let alignScrollRemainingMs = 0;
+
+  function setScrollYImmediate(y) {
+    const rootStyle = document.documentElement.style;
+    const prevBehavior = rootStyle.scrollBehavior;
+    rootStyle.scrollBehavior = 'auto';
+    try {
+      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    } catch (_) {
+      window.scrollTo(0, y);
+    }
+    rootStyle.scrollBehavior = prevBehavior;
+  }
+
+  function alignShowcaseToTop(durationMs) {
     const showcaseEl = container.closest('.pcb-showcase') || container;
     if (!showcaseEl) return;
     // Reveal the section immediately so it never stays hidden behind the fading overlay
@@ -1155,17 +1168,58 @@
     if (rawTargetY === null) return;
     const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const targetY = Math.min(rawTargetY, maxScrollY);
-    if (Math.abs(window.scrollY - targetY) <= 1) return;
-
-    const rootStyle = document.documentElement.style;
-    const prevBehavior = rootStyle.scrollBehavior;
-    rootStyle.scrollBehavior = 'auto';
-    try {
-      window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
-    } catch (_) {
-      window.scrollTo(0, targetY);
+    const startY = window.scrollY;
+    const delta = targetY - startY;
+    if (Math.abs(delta) <= 1) {
+      if (alignScrollRaf) {
+        cancelAnimationFrame(alignScrollRaf);
+        alignScrollRaf = null;
+        alignScrollRemainingMs = 0;
+      }
+      return;
     }
-    rootStyle.scrollBehavior = prevBehavior;
+
+    const dur = (typeof durationMs === 'number') ? durationMs : 720;
+
+    // If a smooth alignment is already running and will finish sooner than the requested cap, let it finish
+    if (alignScrollRaf && dur > 0 && alignScrollRemainingMs <= dur) {
+      return;
+    }
+    if (alignScrollRaf) {
+      cancelAnimationFrame(alignScrollRaf);
+      alignScrollRaf = null;
+      alignScrollRemainingMs = 0;
+    }
+
+    if (dur <= 0 || prefersReducedMotion) {
+      setScrollYImmediate(targetY);
+      return;
+    }
+
+    // Use clamped per-frame dt (max 50ms) so a Frame-1 GPU/shader warm-up stall
+    // or stale rAF timestamp can never collapse the smooth scroll into a 1-frame jump.
+    let elapsed = 0;
+    let prevNow = null;
+    alignScrollRemainingMs = dur;
+
+    function step() {
+      const curNow = performance.now();
+      const dtMs = prevNow === null ? 0 : Math.min(Math.max(curNow - prevNow, 0), 50);
+      prevNow = curNow;
+      elapsed = Math.min(elapsed + dtMs, dur);
+      alignScrollRemainingMs = dur - elapsed;
+
+      const p = elapsed / dur;
+      const eased = easeInOutCubic(p);
+      setScrollYImmediate(Math.round(startY + delta * eased));
+      if (elapsed < dur) {
+        alignScrollRaf = requestAnimationFrame(step);
+      } else {
+        alignScrollRaf = null;
+        alignScrollRemainingMs = 0;
+      }
+    }
+    alignScrollRaf = requestAnimationFrame(step);
   }
 
   function startReveal() {
@@ -1304,10 +1358,11 @@
       canvas: revealCanvas,
       renderer: revealRenderer,
       baseZ: zDist,
-      aligned: false,
       prevBodyPaddingRight: prevBodyPaddingRight,
+      elapsed: 0,
+      prevNow: null,
       dismissing: false,
-      dismissStart: 0,
+      dismissElapsed: 0,
       flingX: 0,
       flingY: -0.85,
       flingSpinDir: 1,
@@ -1326,12 +1381,11 @@
 
     function triggerDismiss(flingX, flingY, spinDir) {
       if (!revealRunning || revealState.dismissing) return;
-      if (!revealState.aligned) {
-        revealState.aligned = true;
-        alignShowcaseToTop();
-      }
+      // Ensure smooth scroll finishes before the 420ms dismiss fade-out completes
+      alignShowcaseToTop(340);
       revealState.dismissing = true;
-      revealState.dismissStart = performance.now();
+      revealState.dismissElapsed = 0;
+      revealState.prevNow = null;
       revealState.flingX = flingX;
       revealState.flingY = flingY;
       revealState.flingSpinDir = spinDir || 1;
@@ -1352,7 +1406,7 @@
     let dragStartY = 0;
 
     function canInteract() {
-      return revealRunning && !revealState.dismissing && (performance.now() - revealStartTime >= REVEAL_GRACE_MS);
+      return revealRunning && !revealState.dismissing && (revealState.elapsed >= REVEAL_GRACE_MS);
     }
 
     const onKeyDown = (e) => {
@@ -1419,7 +1473,9 @@
       window.removeEventListener('pointercancel', onPointerCancel);
     };
 
-    revealStartTime = performance.now();
+    // Start smooth top-alignment and reveal loop via clamped-dt rAF so Frame-1 GPU warm-up
+    // never collapses the 720ms smooth scroll or shortens the 2.6s reveal sway.
+    alignShowcaseToTop(720);
     revealTick(revealState);
   }
 
@@ -1427,11 +1483,14 @@
     if (!revealRunning) return;
 
     const now = performance.now();
+    const dtMs = state.prevNow === null ? 0 : Math.min(Math.max(now - state.prevNow, 0), 50);
+    state.prevNow = now;
 
     // ─── Interactive Dismiss / Fling-Away Animation ───
     if (state.dismissing) {
       const DISMISS_DURATION = 420;
-      const raw = Math.min((now - state.dismissStart) / DISMISS_DURATION, 1);
+      state.dismissElapsed += dtMs;
+      const raw = Math.min(state.dismissElapsed / DISMISS_DURATION, 1);
       const fp = easeInOutCubic(raw);
       const fallP = fp * fp;
 
@@ -1463,14 +1522,8 @@
       return;
     }
 
-    const t = now - revealStartTime;
-
-    // Align the A.RM.I PCB section to the top once the overlay fade-in is opaque
-    // so the revealed page underneath is already framed at the showcase section.
-    if (!state.aligned && t >= T_ALIGN) {
-      state.aligned = true;
-      alignShowcaseToTop();
-    }
+    state.elapsed += dtMs;
+    const t = state.elapsed;
 
     // ─── Phase 1: Appear (0 ~ 500ms) ───
     // Model fades in (CSS transition), camera settles
@@ -1650,14 +1703,14 @@
     // Show the main canvas
     renderer.domElement.style.opacity = '1';
 
-    // Unlock scrolling & restore scrollbar width, then re-verify top alignment
+    // Unlock scrolling & restore scrollbar width, then gently settle any tiny layout delta
     document.body.classList.remove('pcb-reveal-active');
     if (revealCanvas && revealCanvas.__state) {
       document.body.style.paddingRight = revealCanvas.__state.prevBodyPaddingRight || '';
     } else {
       document.body.style.paddingRight = '';
     }
-    alignShowcaseToTop();
+    alignShowcaseToTop(180);
 
     // Enable controls
     controls.enabled = true;

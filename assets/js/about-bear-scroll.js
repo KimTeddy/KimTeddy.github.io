@@ -133,13 +133,36 @@
     return { shouldShow, targetScrollY, actualDelta, clippedBottom };
   }
 
+  function getPcbApi() {
+    return window.pcbScrollbar && window.pcbScrollbar.isEnabled && window.pcbScrollbar.isEnabled()
+      ? window.pcbScrollbar
+      : null;
+  }
+
+  function canHandoffPcbBear() {
+    const api = getPcbApi();
+    return Boolean(api && api.canReceiveBear && api.canReceiveBear());
+  }
+
+  function releasePcbBear(opts) {
+    if (window.pcbScrollbar && window.pcbScrollbar.releaseBear) {
+      window.pcbScrollbar.releaseBear('about-scroll', opts);
+    }
+  }
+
   function shouldUseVirtualRail() {
+    if (getPcbApi()) return false;
     const nativeGutter = window.innerWidth - document.documentElement.clientWidth;
     if (nativeGutter >= 4) return false;
     return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   }
 
   function getScrollbarMetrics(scrollY) {
+    const api = getPcbApi();
+    if (api && api.getThumbViewportMetrics) {
+      const m = api.getThumbViewportMetrics(scrollY);
+      if (m) return m;
+    }
     const docH = Math.max(1, document.documentElement.scrollHeight);
     const winH = Math.max(1, window.innerHeight);
     const maxScroll = Math.max(1, docH - winH);
@@ -279,21 +302,70 @@
       : '아래가 잘렸어요! 클릭하면 내려드릴게요';
   }
 
-  // ── STAGE 1: Leap up from below the bottom edge and land on the window rim ──
+  // ── STAGE 1: Leap down from the PCB scrollbar thumb (or up from bottom rim if PCB bar is off) ──
   function enterBear() {
     if (state !== 'hidden') return;
     state = 'entering';
     clearIdleWave();
 
     const rest = getRestPos();
-    const startY = window.innerHeight + BEAR_SIZE + 14;
-    const peakY = rest.y - 46;
+    const api = getPcbApi();
+    const usePcbHandoff = canHandoffPcbBear();
+    // Claim bear ownership immediately so only 1 bear ever exists on screen
+    const handoffPos = api && api.claimBear
+      ? api.claimBear('about-scroll', { burst: usePcbHandoff })
+      : null;
 
     setBubble(getPromptText(), { showArrow: true, side: false, shown: false });
     actor.classList.add('is-visible');
     actor.classList.remove('is-interactive');
     actor.setAttribute('aria-hidden', 'false');
     actor.tabIndex = 0;
+
+    if (usePcbHandoff && handoffPos) {
+      // Same bear leaps off the right PCB IC thumb in a parabolic arc down to the bottom center
+      const sx0 = handoffPos.x;
+      const sy0 = handoffPos.y;
+      const startScale = handoffPos.size / BEAR_SIZE;
+      const arcLift = Math.max(48, Math.min(110, Math.abs(rest.y - sy0) * 0.25 + 42));
+      setPose('jump', -1);
+      placeActor(sx0, sy0, startScale, startScale);
+
+      runRafTween(580, (t) => {
+        if (t < 0.82) {
+          const u = t / 0.82;
+          const easeX = 1 - Math.pow(1 - u, 2.2);
+          const x = sx0 + (rest.x - sx0) * easeX;
+          const baseY = sy0 + (rest.y - sy0) * u;
+          const y = baseY - Math.sin(u * Math.PI) * arcLift;
+          const sc = startScale + (1 - startScale) * u;
+          setPose(u < 0.48 ? 'jump' : 'fall', -1);
+          placeActor(x, y, sc * (u < 0.48 ? 0.94 : 1.02), sc * (u < 0.48 ? 1.08 : 0.98));
+        } else {
+          const u = (t - 0.82) / 0.18;
+          const squash = Math.sin(u * Math.PI);
+          setPose('idle', 1);
+          placeActor(rest.x, rest.y, 1 + 0.2 * squash, 1 - 0.18 * squash);
+        }
+      }, () => {
+        if (state !== 'entering') return;
+        state = 'waiting';
+        placeActor(rest.x, rest.y, 1, 1);
+        spawnDust(rest.x, rest.y, 6, 0);
+        actor.classList.add('is-interactive');
+        setBubble(getPromptText(), { showArrow: true, side: false, shown: true });
+        setPose('wave', 1);
+        idleWaveTimer = setTimeout(() => {
+          if (state !== 'waiting') return;
+          setPose('idle', 1);
+          scheduleIdleWave();
+        }, 950);
+      });
+      return;
+    }
+
+    const startY = window.innerHeight + BEAR_SIZE + 14;
+    const peakY = rest.y - 46;
     setPose('jump', 1);
     placeActor(rest.x, startY, 0.88, 1.16);
 
@@ -347,8 +419,8 @@
     }
   }
 
-  // ── Dismiss cleanly off the bottom edge ──
-  function exitBear(quickHop = false) {
+  // ── Dismiss: leap right back onto the PCB IC thumb (or off the bottom edge if PCB bar is off) ──
+  function exitBear(quickHop = false, opts = {}) {
     if (state === 'hidden' || state === 'exiting') return;
     if (activeCancel) {
       activeCancel();
@@ -366,6 +438,41 @@
 
     const startX = bearX;
     const startY = bearY;
+    const api = getPcbApi();
+    const usePcbReturn = canHandoffPcbBear();
+
+    if (usePcbReturn && api) {
+      const initTarget = api.getBearAnchorViewportPos();
+      const dist = initTarget ? Math.hypot(initTarget.x - startX, initTarget.y - startY) : 200;
+      const dur = Math.max(300, Math.min(540, 240 + dist * 0.42));
+      const arcLift = Math.max(36, Math.min(95, dist * 0.18 + 26));
+      const dir = (initTarget ? initTarget.x : window.innerWidth) >= startX ? 1 : -1;
+
+      spawnDust(startX, startY, 4, -dir);
+      runRafTween(dur, (t) => {
+        const liveTarget = api.getBearAnchorViewportPos() || initTarget;
+        const tx = liveTarget ? liveTarget.x : startX;
+        const ty = liveTarget ? liveTarget.y : startY;
+        const endScale = liveTarget ? (liveTarget.size / BEAR_SIZE) : 0.625;
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const x = startX + (tx - startX) * ease;
+        const y = startY + (ty - startY) * ease - Math.sin(t * Math.PI) * arcLift;
+        const sc = 1 + (endScale - 1) * t;
+        setPose(t < 0.58 ? 'jump' : 'fall', dir);
+        placeActor(x, y, sc, sc);
+      }, () => {
+        state = 'hidden';
+        actor.classList.remove('is-visible');
+        spriteWrap.style.transform = '';
+        bubble.classList.remove('is-side');
+        releasePcbBear({
+          landBounce: true,
+          badge: opts && opts.completed ? '✨ 정렬 완료!' : null
+        });
+      });
+      return;
+    }
+
     const endY = window.innerHeight + BEAR_SIZE + 28;
     const hopPeakY = quickHop ? startY - 34 : startY - 14;
 
@@ -386,6 +493,7 @@
       actor.classList.remove('is-visible');
       spriteWrap.style.transform = '';
       bubble.classList.remove('is-side');
+      releasePcbBear({ landBounce: false });
     });
   }
 
@@ -452,8 +560,11 @@
     const useVirtualRail = shouldUseVirtualRail();
     const startX = bearX;
     const floorY = bearY;
-    // Tuck right up against the real native scrollbar on desktop, or beside virtual rail on mobile
-    const edgeX = clientW - (BEAR_SIZE * 0.5) + (useVirtualRail ? -6 : 2);
+    // Tuck right up against the PCB IC chip thumb (or native scrollbar / virtual rail)
+    const pcbMetrics = canHandoffPcbBear() ? getScrollbarMetrics(window.scrollY) : null;
+    const edgeX = pcbMetrics && typeof pcbMetrics.thumbLeftX === 'number'
+      ? (pcbMetrics.thumbLeftX - BEAR_SIZE * 0.3)
+      : (clientW - (BEAR_SIZE * 0.5) + (useVirtualRail ? -6 : 2));
     const runDist = Math.max(1, Math.abs(edgeX - startX));
     const runDur = Math.max(260, Math.min(540, runDist * 0.95));
 
@@ -573,7 +684,7 @@
               setPose('wave', -1);
               exitTimer = setTimeout(() => {
                 if (aborted) return;
-                exitBear(true);
+                exitBear(true, { completed: true });
               }, 580);
             });
           });

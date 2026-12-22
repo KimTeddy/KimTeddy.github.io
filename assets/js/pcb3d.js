@@ -46,9 +46,7 @@
   let stageKeySpot = null;  // Main scene key spotlight (subtly syncs with stage warm-up)
   let lightIntroElapsed = 0; // Accumulated clamped dt (s) so frame-1 GPU stalls never skip Phase 1/2
   let ambientDust = null;   // Subtle floating dust motes inside the spotlight cone
-  let mirrorFloor = null;   // Mode 1: Dark obsidian real-time reflection floor (seamless radial fade)
-  let gridFloor = null;     // Mode 2: Infinite ultra-fine CAD / radar engineering grid floor
-  let contactShadowMesh = null;
+  let gridFloor = null;     // Laser-etched 1px CAD / radar hairline overlay above obsidian mirror
   let sharedFresnelLensTex = null;
   let sharedFloorPoolTex = null;
 
@@ -401,9 +399,9 @@
     turntableGroup = new THREE.Group();
     scene.add(turntableGroup);
 
-    // ── Dual Switchable Stage Floors: (A) Dark Obsidian Mirror vs (B) Infinite CAD/Radar Grid ──
+    // ── Hybrid Stage Floor: Dark Obsidian Mirror + Laser-Etched 1px CAD/Radar Hairlines ──
     const floorSegments = isMobile ? 36 : 64;
-    mirrorFloor = createObsidianMirrorFloor(floorSegments, isMobile);
+    const mirrorFloor = createObsidianMirrorFloor(floorSegments, isMobile);
     scene.add(mirrorFloor);
 
     gridFloor = createCadGridFloor(floorSegments);
@@ -411,81 +409,19 @@
 
     // Soft radial contact shadow directly beneath the levitating PCB
     const contactShadowTex = createContactShadowTexture();
-    contactShadowMesh = new THREE.Mesh(
+    const contactShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.42, 0.42),
       new THREE.MeshBasicMaterial({
         map: contactShadowTex,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.50,
         depthWrite: false
       })
     );
-    contactShadowMesh.rotation.x = -Math.PI / 2;
-    contactShadowMesh.position.y = FLOOR_Y + 0.0008;
-    contactShadowMesh.renderOrder = 3;
-    scene.add(contactShadowMesh);
-
-    // Floor style selector pill (Hybrid Mirror+Grid | Mirror | Grid) so user can compare directly
-    const FLOOR_STORAGE_KEY = 'teddy-pcb-floor-mode';
-    let currentFloorMode = 'hybrid';
-    try {
-      const saved = localStorage.getItem(FLOOR_STORAGE_KEY);
-      if (saved === 'hybrid' || saved === 'mirror' || saved === 'grid') currentFloorMode = saved;
-    } catch (_) { /* ignore */ }
-
-    const floorSwitchEl = document.createElement('div');
-    floorSwitchEl.className = 'pcb-floor-switch';
-    floorSwitchEl.setAttribute('role', 'group');
-    floorSwitchEl.setAttribute('aria-label', '무대 바닥 스타일 선택');
-    floorSwitchEl.innerHTML =
-      '<button type="button" class="pcb-floor-switch__btn" data-floor="hybrid" aria-pressed="false">혼합</button>' +
-      '<button type="button" class="pcb-floor-switch__btn" data-floor="mirror" aria-pressed="false">미러</button>' +
-      '<button type="button" class="pcb-floor-switch__btn" data-floor="grid" aria-pressed="false">그리드</button>';
-    container.appendChild(floorSwitchEl);
-
-    const floorSwitchBtns = floorSwitchEl.querySelectorAll('.pcb-floor-switch__btn');
-    const applyFloorMode = (mode, persist) => {
-      currentFloorMode = (mode === 'mirror' || mode === 'grid') ? mode : 'hybrid';
-      const isHybrid = (currentFloorMode === 'hybrid');
-      const isMirror = (currentFloorMode === 'mirror');
-      const isGrid = (currentFloorMode === 'grid');
-
-      if (mirrorFloor) mirrorFloor.visible = (isHybrid || isMirror);
-      if (gridFloor) {
-        gridFloor.visible = (isHybrid || isGrid);
-        // In hybrid mode, float etched CAD hairlines transparently over the live obsidian mirror
-        gridFloor.position.y = isHybrid ? (FLOOR_Y + 0.0004) : FLOOR_Y;
-        gridFloor.renderOrder = isHybrid ? 2 : 1;
-        if (gridFloor.material) {
-          gridFloor.material.depthWrite = !isHybrid;
-          if (gridFloor.material.uniforms) {
-            gridFloor.material.uniforms.uBaseAlpha.value = isHybrid ? 0.0 : 1.0;
-            gridFloor.material.uniforms.uLineGain.value = isHybrid ? 0.82 : 1.0;
-          }
-        }
-      }
-      if (contactShadowMesh && contactShadowMesh.material) {
-        contactShadowMesh.material.opacity = isGrid ? 0.72 : 0.50;
-      }
-      floorSwitchBtns.forEach((btn) => {
-        const active = btn.getAttribute('data-floor') === currentFloorMode;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
-      });
-      if (persist) {
-        try { localStorage.setItem(FLOOR_STORAGE_KEY, currentFloorMode); } catch (_) { /* ignore */ }
-      }
-    };
-    applyFloorMode(currentFloorMode, false);
-
-    // Prevent clicks/touches on the switcher pill from dragging OrbitControls or triggering touch nudge
-    floorSwitchEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
-    floorSwitchEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const btn = e.target && e.target.closest ? e.target.closest('.pcb-floor-switch__btn') : null;
-      if (!btn) return;
-      applyFloorMode(btn.getAttribute('data-floor'), true);
-    });
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = FLOOR_Y + 0.0008;
+    contactShadow.renderOrder = 3;
+    scene.add(contactShadow);
 
     // Subtle floating dust motes in the stage spotlight cone
     ambientDust = createAmbientDust(isMobile ? 18 : 36);
@@ -2221,9 +2157,7 @@
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0.0 },
-        uReducedMotion: { value: prefersReducedMotion ? 1.0 : 0.0 },
-        uBaseAlpha: { value: 1.0 },
-        uLineGain: { value: 1.0 }
+        uReducedMotion: { value: prefersReducedMotion ? 1.0 : 0.0 }
       },
       vertexShader: `
         varying vec2 vLocalPos;
@@ -2235,15 +2169,12 @@
       fragmentShader: `
         uniform float uTime;
         uniform float uReducedMotion;
-        uniform float uBaseAlpha;
-        uniform float uLineGain;
         varying vec2 vLocalPos;
         void main() {
           float r = length(vLocalPos);
-          // Seamless fade into dark void — zero hard saucer edge
-          float baseAlpha = pow(1.0 - smoothstep(0.18, 1.48, r), 1.55) * 0.88 * uBaseAlpha;
+          // Seamless fade into dark void — laser-etched hairlines floating transparently over the obsidian mirror
           float gridMask = pow(1.0 - smoothstep(0.10, 1.22, r), 1.35);
-          if (baseAlpha <= 0.003 && gridMask <= 0.003) discard;
+          if (gridMask <= 0.003) discard;
 
           // Ultra-fine screen-space anti-aliased Cartesian micro-grid (0.055m) & major CAD grid (0.22m)
           vec2 subCoord = vLocalPos / 0.055;
@@ -2284,33 +2215,29 @@
                       * (1.0 - smoothstep(0.45, 0.72, sweepR))
                       * (1.0 - uReducedMotion);
 
-          // Restrained dark matte editorial palette (or transparent laser-etched lines in hybrid mode)
+          // Restrained laser-etched line tint over obsidian glass
+          const float lineGain = 0.82;
           vec3 lineCol = vec3(0.0);
           lineCol += vec3(0.32, 0.42, 0.56) * subLine * 0.11;
           lineCol += vec3(0.30, 0.58, 0.54) * (majLine * 0.16 + crossMark * 0.28);
           lineCol += vec3(0.0, 0.90, 0.63) * (ring1 * 0.34 + ring2 * 0.16 + ticks * 0.38 + axes * 0.14);
           lineCol += vec3(0.0, 0.90, 0.63) * pulse * 0.08;
-          lineCol *= gridMask * uLineGain;
+          lineCol *= gridMask * lineGain;
 
-          float lineAlpha = (subLine * 0.07 + majLine * 0.14 + crossMark * 0.22 + ring1 * 0.34 + ring2 * 0.15 + ticks * 0.32 + axes * 0.11 + pulse * 0.09) * gridMask * uLineGain;
-          float alpha = clamp(baseAlpha + lineAlpha, 0.0, 0.94);
+          float alpha = clamp((subLine * 0.07 + majLine * 0.14 + crossMark * 0.22 + ring1 * 0.34 + ring2 * 0.15 + ticks * 0.32 + axes * 0.11 + pulse * 0.09) * gridMask * lineGain, 0.0, 0.94);
           if (alpha <= 0.003) discard;
 
-          // In hybrid mode (uBaseAlpha == 0), normalize RGB by lineAlpha so etched hairlines stay vivid without dark haloing
-          vec3 bgCol = vec3(0.022, 0.026, 0.042);
-          vec3 col = mix(lineCol / max(lineAlpha, 0.05), bgCol + lineCol, uBaseAlpha);
-          gl_FragColor = vec4(col, alpha);
+          gl_FragColor = vec4(lineCol / max(alpha, 0.05), alpha);
         }
       `,
       transparent: true,
-      depthWrite: true,
+      depthWrite: false,
       dithering: true
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = FLOOR_Y;
-    mesh.renderOrder = 1;
-    mesh.visible = false;
+    mesh.position.y = FLOOR_Y + 0.0004;
+    mesh.renderOrder = 2;
     return mesh;
   }
 

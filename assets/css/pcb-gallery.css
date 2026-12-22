@@ -65,34 +65,68 @@
 }
 @keyframes pcb-spin { to { transform: rotate(360deg); } }
 
-/* ── Title overlay (top center) ── */
+/* ── Title overlay: centered hero during intro, smoothly docked top-left once settled ── */
 .pcb-hall__title {
   position: absolute;
-  top: calc(var(--nav-height) + var(--space-6));
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
+  top: var(--space-5);
+  left: var(--space-6);
+  transform: translate3d(0, 0, 0);
+  text-align: left;
   z-index: 10;
   pointer-events: none;
-  width: 100%;
-  padding: 0 var(--space-4);
+  width: max-content;
+  max-width: calc(100% - var(--space-8));
+  padding: 0;
+  transition:
+    top 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.5s ease;
 }
 .pcb-hall__title .section-label {
-  margin-bottom: var(--space-2);
+  margin-bottom: 2px;
+  font-size: 0.7rem;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+  transition: font-size 0.75s cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 0.75s ease;
 }
 .pcb-hall__heading {
-  font-size: var(--text-5xl);
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
   font-weight: var(--weight-extrabold);
   letter-spacing: -0.02em;
+  line-height: 1.15;
   color: #fff;
-  text-shadow: 0 0 30px rgba(var(--accent-primary-rgb), 0.35), 0 4px 20px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 0 24px rgba(var(--accent-primary-rgb), 0.3), 0 4px 16px rgba(0, 0, 0, 0.9);
+  transition: font-size 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .pcb-hall__subheading {
-  margin-top: var(--space-2);
+  margin-top: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: var(--text-base);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  transition: opacity 0.45s ease, max-height 0.65s ease, margin-top 0.65s ease;
+}
+
+/* Intro active: present title grandly at top-center */
+.pcb-hall.is-intro .pcb-hall__title {
+  top: var(--space-8);
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  text-align: center;
+}
+.pcb-hall.is-intro .pcb-hall__title .section-label {
+  font-size: var(--text-xs);
+  margin-bottom: var(--space-2);
+}
+.pcb-hall.is-intro .pcb-hall__heading {
+  font-size: var(--text-5xl);
+}
+.pcb-hall.is-intro .pcb-hall__subheading {
+  margin-top: var(--space-2);
+  max-height: 4em;
+  opacity: 1;
 }
 
 /* ── Exhibit info panel (bottom left) ── */
@@ -363,7 +397,7 @@
     bottom: var(--space-6);
   }
   .pcb-hall__nav { bottom: var(--space-6); }
-  .pcb-hall__heading { font-size: var(--text-4xl); }
+  .pcb-hall.is-intro .pcb-hall__heading { font-size: var(--text-4xl); }
   /* Arrows: smaller, hug the edges, sit above the full-width info panel */
   .pcb-hall__arrow { width: 42px; height: 42px; top: 40%; }
   .pcb-hall__arrow--prev { left: var(--space-3); }
@@ -371,13 +405,19 @@
 }
 
 @media (max-width: 480px) {
-  /* Stick the title closer to the top to avoid overlapping the 3D model */
+  /* Docked top-left compact title clears the 3D PCB completely on mobile portrait */
   .pcb-hall__title {
-    top: calc(var(--nav-height) + 8px);
+    top: var(--space-3);
+    left: var(--space-4);
   }
-  .pcb-hall__heading { font-size: var(--text-3xl); }
-  .pcb-hall__title .section-label { margin-bottom: 0; }
-  .pcb-hall__subheading { margin-top: 4px; font-size: var(--text-sm); }
+  .pcb-hall__heading { font-size: 1.2rem; }
+  .pcb-hall__title .section-label { margin-bottom: 1px; font-size: 0.65rem; }
+  .pcb-hall.is-intro .pcb-hall__title {
+    top: var(--space-5);
+    left: 50%;
+  }
+  .pcb-hall.is-intro .pcb-hall__heading { font-size: var(--text-3xl); }
+  .pcb-hall.is-intro .pcb-hall__subheading { margin-top: 4px; font-size: var(--text-sm); }
   
   .pcb-exhibit-info__subtitle { display: none; }
   

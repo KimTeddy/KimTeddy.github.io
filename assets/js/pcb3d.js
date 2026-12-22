@@ -52,7 +52,9 @@
 
   // "Home" state — normal viewing in the showcase section
   // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, framed for tall full-stage viewport.
-  const homeCameraPos = new THREE.Vector3(0.56, 0.12, 0.56);
+  const homeCameraPos = new THREE.Vector3(0.52, 0.11, 0.52);
+  const MAIN_PCB_SCALE = 1.28;   // Enlarged main-stage PCB hero scale (reveal overlay stays at 1.0)
+  const REVEAL_PCB_SCALE = 1.0;
   let homeModelY = 0.06; // Base center Y (auto-adjusted above floor after tilted Box3 measurement)
   const FLOOR_Y = -0.09;
   const RING_Y = -0.088;
@@ -408,7 +410,7 @@
     // Soft radial contact shadow directly beneath the levitating PCB
     const contactShadowTex = createContactShadowTexture();
     const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.42, 0.42),
+      new THREE.PlaneGeometry(0.50, 0.50),
       new THREE.MeshBasicMaterial({
         map: contactShadowTex,
         transparent: true,
@@ -1067,13 +1069,16 @@
 
       pcbModel.add(originalScene);
 
+      // Enlarge PCB on the main showcase stage (revealModel resets to REVEAL_PCB_SCALE = 1.0)
+      pcbModel.scale.setScalar(MAIN_PCB_SCALE);
+
       // Tilt like a smartphone on a display stand (60 degrees back)
       pcbModel.rotation.x = Math.PI / 3;
       pcbModel.position.y = 0;
       pcbModel.updateMatrixWorld(true);
       const tiltedBox = new THREE.Box3().setFromObject(pcbModel);
-      // Guarantee the lowest corner of the tilted PCB always floats clear above the floor & glow ring
-      const minCenterY = (RING_Y + 0.03) - tiltedBox.min.y;
+      // Guarantee the lowest corner of the tilted PCB always floats clear above the obsidian floor
+      const minCenterY = (FLOOR_Y + 0.022) - tiltedBox.min.y;
       homeModelY = Math.max(homeModelY, minCenterY);
       pcbModel.position.y = homeModelY;
       controls.target.set(0, homeModelY, 0);
@@ -1235,10 +1240,9 @@
     }
     document.body.classList.add('pcb-reveal-active');
 
-    // Clone the model into the reveal scene
+    // Clone the model into the reveal scene at its dedicated fullscreen reveal scale (unchanged)
     revealModel = pcbModel.clone();
-    // Scale up for fullscreen visibility
-    revealModel.scale.copy(pcbModel.scale);
+    revealModel.scale.setScalar(REVEAL_PCB_SCALE);
     revealModel.position.set(0, 0, 0);
     // Set rotation order to YXZ so Y-axis rotation spins it horizontally like a card
     revealModel.rotation.order = 'YXZ';
@@ -1502,7 +1506,7 @@
         revealModel.rotation.x = state.startRotX + fallP * 0.65;
         revealModel.position.x = state.startPosX + fallP * state.flingX;
         revealModel.position.y = state.startPosY + fallP * state.flingY;
-        const s = Math.max(0.0001, pcbModel.scale.x * (1 - fallP));
+        const s = Math.max(0.0001, REVEAL_PCB_SCALE * (1 - fallP));
         revealModel.scale.setScalar(s);
       }
 
@@ -1610,7 +1614,7 @@
       revealModel.rotation.z = 0.05; // cancel wobble
 
       // Shrink to zero
-      const s = pcbModel.scale.x * (1 - fallP);
+      const s = REVEAL_PCB_SCALE * (1 - fallP);
       revealModel.scale.setScalar(s);
 
       // Move downwards off screen
@@ -1784,7 +1788,7 @@
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
     if (window.innerWidth > 768) {
-      camera.setViewOffset(w, h, 0, Math.round(h * 0.055), w, h);
+      camera.setViewOffset(w, h, 0, Math.round(h * 0.048), w, h);
     } else {
       camera.clearViewOffset();
     }

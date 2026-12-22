@@ -1834,15 +1834,15 @@
       const phase1Duration = 2.0;
       const perimeterCount = Math.max(stageSpots.length - 1, 1);
 
-      // Phase 2 → Phase 3: Seamless DMX Sweep-Up Flowing Directly Into Traveling Stage Wave
-      // Wave clock runs continuously from the start of the lift (2.0s) and blends in during the upper
-      // portion of the rise so fixtures transition into the wave mid-motion with zero pause or hesitation.
-      const phase2Duration = 1.5;
+      // Phase 2 → Phase 3: Snappy DMX Sweep-Up Flowing Directly Into Traveling Stage Wave
+      // Fast 0.85s moving-head lift (2.0s → 2.85s) synced with camera arrival; wave clock runs
+      // continuously from 2.0s and blends in during the upper lift with zero pause or hesitation.
+      const phase2Duration = 0.85;
       const swingElapsed = Math.max(introElapsed - phase1Duration, 0);
       const swingProgress = Math.min(Math.max(swingElapsed / phase2Duration, 0), 1);
       const ease = 1 - Math.pow(1 - swingProgress, 3);
 
-      const rawWave = prefersReducedMotion ? 0 : Math.min(Math.max((swingProgress - 0.18) / 0.78, 0), 1);
+      const rawWave = prefersReducedMotion ? 0 : Math.min(Math.max((swingProgress - 0.25) / 0.72, 0), 1);
       const waveBlend = rawWave * rawWave * (3 - 2 * rawWave);
 
       // Subtle synchronized stage power-up boost on the key spotlight (85% -> 100%)
@@ -1867,7 +1867,7 @@
         // Mechanical Pan (Y) + Tilt (-X) interpolation (zero gimbal lock, zero yoke/truss clipping)
         let curPan, curElev;
         if (s.isCenter) {
-          const centerSwingProgress = Math.min(swingProgress / 0.65, 1.0);
+          const centerSwingProgress = Math.min(swingProgress / 0.72, 1.0);
           const centerEase = 1 - Math.pow(1 - centerSwingProgress, 3);
           curPan = s.startPan + (s.endPan - s.startPan) * centerEase;
           curElev = s.startElev + (s.endElev - s.startElev) * centerEase;
@@ -1875,7 +1875,7 @@
           const centerWaveBlend = rawCenterWave * rawCenterWave * (3 - 2 * rawCenterWave);
           if (centerWaveBlend > 0) {
             // Seamlessly carry spiral momentum into slow zenith precession (~0°..3° tilt)
-            const centerWaveT = Math.max(swingElapsed - 0.45 * phase2Duration * 0.65, 0);
+            const centerWaveT = Math.max(swingElapsed - 0.45 * phase2Duration * 0.72, 0);
             curPan += centerWaveT * 0.55 * centerWaveBlend;
             curElev -= (0.052 * (0.5 + 0.5 * Math.sin(centerWaveT * 1.0))) * centerWaveBlend;
           }

@@ -46,12 +46,15 @@
   let stageKeySpot = null;  // Main scene key spotlight (subtly syncs with stage warm-up)
   let lightIntroElapsed = 0; // Accumulated clamped dt (s) so frame-1 GPU stalls never skip Phase 1/2
   let ambientDust = null;   // Subtle floating dust motes inside the spotlight cone
+  let mirrorFloor = null;   // Mode 1: Dark obsidian real-time reflection floor (seamless radial fade)
+  let gridFloor = null;     // Mode 2: Infinite ultra-fine CAD / radar engineering grid floor
+  let contactShadowMesh = null;
   let sharedFresnelLensTex = null;
   let sharedFloorPoolTex = null;
 
   // "Home" state — normal viewing in the showcase section
-  // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, and lowered.
-  const homeCameraPos = new THREE.Vector3(0.42, 0.09, 0.42);
+  // Y is the vertical axis in Three.js. Rotated 45 degrees in X-Z plane, framed for tall full-stage viewport.
+  const homeCameraPos = new THREE.Vector3(0.56, 0.12, 0.56);
   let homeModelY = 0.06; // Base center Y (auto-adjusted above floor after tilted Box3 measurement)
   const FLOOR_Y = -0.09;
   const RING_Y = -0.088;
@@ -65,7 +68,7 @@
   // 구면 좌표(반경·고도·방위)를 함께 보간해서 직선이 아닌 호를 그리며 들어옵니다.
   // 위에서 내려오지 않고, 옆에서 약간 멀리 떨어진 자리에서 수평으로 돌아 들어옵니다.
   const INTRO_CAM_DURATION = 2600; // ms
-  const INTRO_CAM_START_DIST = 1.8;  // 시작 거리 배율 (home 대비) — 약간 멀리
+  const INTRO_CAM_START_DIST = 1.65; // 시작 거리 배율 (home 대비) — 약간 멀리
   const INTRO_CAM_START_LIFT = 0.0;  // 시작 고도 오프셋 (rad) — 0 = home과 같은 눈높이
   const INTRO_CAM_START_SWING = -1.2; // 시작 방위 오프셋 (rad, ~69°) — 음수: 왼쪽에서 돌아 들어옴
   let introCamRunning = false;
@@ -95,9 +98,10 @@
     scene = new THREE.Scene();
 
     camera = new THREE.PerspectiveCamera(
-      40, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.005, 100
+      44, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.005, 100
     );
     camera.position.copy(homeCameraPos);
+    applyCameraViewOffset();
 
     try {
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile });
@@ -393,70 +397,95 @@
     // ── Lighting for main scene ──
     addLighting(scene, true, isMobile); // Added `true` to register stage spots for animation
 
-    // ── Floor + precision turntable ring + soft contact shadow ──
+    // ── Rotating PCB Group (floor remains anchored to overhead truss) ──
     turntableGroup = new THREE.Group();
     scene.add(turntableGroup);
 
-    const floorSegments = isMobile ? 32 : 56;
-    const floorTex = createTurntableFloorTexture();
-    const floorGeo = new THREE.CircleGeometry(0.85, floorSegments);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0c14,
-      map: floorTex,
-      metalness: 0.55,
-      roughness: 0.48,
-      envMapIntensity: 0.3,
-      transparent: true,
-      opacity: 0.92,
-      dithering: true
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = FLOOR_Y;
-    floor.receiveShadow = true;
-    // Render floor first in the transparent queue (writing depth) so back-row volumetric beams
-    // and floor decals never fight transparent origin-sorting against the floor disc.
-    floor.renderOrder = 1;
-    turntableGroup.add(floor);
+    // ── Dual Switchable Stage Floors: (A) Dark Obsidian Mirror vs (B) Infinite CAD/Radar Grid ──
+    const floorSegments = isMobile ? 36 : 64;
+    mirrorFloor = createObsidianMirrorFloor(floorSegments, isMobile);
+    scene.add(mirrorFloor);
+
+    gridFloor = createCadGridFloor(floorSegments);
+    scene.add(gridFloor);
 
     // Soft radial contact shadow directly beneath the levitating PCB
     const contactShadowTex = createContactShadowTexture();
-    const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.38, 0.38),
+    contactShadowMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.42),
       new THREE.MeshBasicMaterial({
         map: contactShadowTex,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.52,
         depthWrite: false
       })
     );
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = FLOOR_Y + 0.0008;
-    contactShadow.renderOrder = 2;
-    turntableGroup.add(contactShadow);
+    contactShadowMesh.rotation.x = -Math.PI / 2;
+    contactShadowMesh.position.y = FLOOR_Y + 0.0008;
+    contactShadowMesh.renderOrder = 3;
+    scene.add(contactShadowMesh);
 
-    // Primary crisp accent ring + outer subtle glow halo ring
-    const ringGeo = new THREE.RingGeometry(0.185, 0.197, floorSegments);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x00e5a0, transparent: true, opacity: 0.48,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = RING_Y;
-    ring.renderOrder = 3;
-    turntableGroup.add(ring);
+    // Floor style selector pill (Hybrid Mirror+Grid | Mirror | Grid) so user can compare directly
+    const FLOOR_STORAGE_KEY = 'teddy-pcb-floor-mode';
+    let currentFloorMode = 'hybrid';
+    try {
+      const saved = localStorage.getItem(FLOOR_STORAGE_KEY);
+      if (saved === 'hybrid' || saved === 'mirror' || saved === 'grid') currentFloorMode = saved;
+    } catch (_) { /* ignore */ }
 
-    const outerRingGeo = new THREE.RingGeometry(0.205, 0.232, floorSegments);
-    const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0x3b82f6, transparent: true, opacity: 0.14,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    const floorSwitchEl = document.createElement('div');
+    floorSwitchEl.className = 'pcb-floor-switch';
+    floorSwitchEl.setAttribute('role', 'group');
+    floorSwitchEl.setAttribute('aria-label', '무대 바닥 스타일 선택');
+    floorSwitchEl.innerHTML =
+      '<button type="button" class="pcb-floor-switch__btn" data-floor="hybrid" aria-pressed="false">혼합</button>' +
+      '<button type="button" class="pcb-floor-switch__btn" data-floor="mirror" aria-pressed="false">미러</button>' +
+      '<button type="button" class="pcb-floor-switch__btn" data-floor="grid" aria-pressed="false">그리드</button>';
+    container.appendChild(floorSwitchEl);
+
+    const floorSwitchBtns = floorSwitchEl.querySelectorAll('.pcb-floor-switch__btn');
+    const applyFloorMode = (mode, persist) => {
+      currentFloorMode = (mode === 'mirror' || mode === 'grid') ? mode : 'hybrid';
+      const isHybrid = (currentFloorMode === 'hybrid');
+      const isMirror = (currentFloorMode === 'mirror');
+      const isGrid = (currentFloorMode === 'grid');
+
+      if (mirrorFloor) mirrorFloor.visible = (isHybrid || isMirror);
+      if (gridFloor) {
+        gridFloor.visible = (isHybrid || isGrid);
+        // In hybrid mode, float etched CAD hairlines transparently over the live obsidian mirror
+        gridFloor.position.y = isHybrid ? (FLOOR_Y + 0.0004) : FLOOR_Y;
+        gridFloor.renderOrder = isHybrid ? 2 : 1;
+        if (gridFloor.material) {
+          gridFloor.material.depthWrite = !isHybrid;
+          if (gridFloor.material.uniforms) {
+            gridFloor.material.uniforms.uBaseAlpha.value = isHybrid ? 0.0 : 1.0;
+            gridFloor.material.uniforms.uLineGain.value = isHybrid ? 0.82 : 1.0;
+          }
+        }
+      }
+      if (contactShadowMesh && contactShadowMesh.material) {
+        contactShadowMesh.material.opacity = isGrid ? 0.72 : 0.50;
+      }
+      floorSwitchBtns.forEach((btn) => {
+        const active = btn.getAttribute('data-floor') === currentFloorMode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      if (persist) {
+        try { localStorage.setItem(FLOOR_STORAGE_KEY, currentFloorMode); } catch (_) { /* ignore */ }
+      }
+    };
+    applyFloorMode(currentFloorMode, false);
+
+    // Prevent clicks/touches on the switcher pill from dragging OrbitControls or triggering touch nudge
+    floorSwitchEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+    floorSwitchEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target && e.target.closest ? e.target.closest('.pcb-floor-switch__btn') : null;
+      if (!btn) return;
+      applyFloorMode(btn.getAttribute('data-floor'), true);
     });
-    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
-    outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.y = RING_Y - 0.0005;
-    outerRing.renderOrder = 3;
-    turntableGroup.add(outerRing);
 
     // Subtle floating dust motes in the stage spotlight cone
     ambientDust = createAmbientDust(isMobile ? 18 : 36);
@@ -1765,6 +1794,19 @@
   //  NORMAL OPERATION (post-reveal)
   // ─────────────────────────────────────────────
 
+  // Lens-shift the 3D framing upward slightly on desktop/tablet where the title/CTA UI overlays
+  // the bottom of the tall stage canvas, while keeping OrbitControls centered cleanly on the PCB.
+  function applyCameraViewOffset() {
+    if (!camera || !container) return;
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    if (window.innerWidth > 768) {
+      camera.setViewOffset(w, h, 0, Math.round(h * 0.055), w, h);
+    } else {
+      camera.clearViewOffset();
+    }
+  }
+
   function onResize() {
     if (revealRunning && revealCamera) {
       const w = window.innerWidth;
@@ -1786,7 +1828,7 @@
 
     if (!camera || !renderer || container.clientWidth <= 0 || container.clientHeight <= 0) return;
     camera.aspect = container.clientWidth / container.clientHeight;
-    camera.updateProjectionMatrix();
+    applyCameraViewOffset();
     renderer.setSize(container.clientWidth, container.clientHeight);
   }
 
@@ -1957,11 +1999,11 @@
             const hitX = s.pivotX + dx * hitDist;
             const hitZ = s.pivotZ + dz * hitDist;
             const rFloor = Math.hypot(hitX, hitZ);
-            if (hitDist > 0.05 && rFloor < 0.84) {
+            if (hitDist > 0.05 && rFloor < 1.35) {
               const beamRadius = BEAM_R_TOP + (BEAM_R_BOT - BEAM_R_TOP) * Math.min(hitDist / BEAM_DIST, 1);
               const minorDiam = beamRadius * 4.4;
               const stretch = 1.0 / Math.max(0.32, -dy);
-              const edgeFade = 1.0 - Math.max(0, Math.min(1, (rFloor - 0.62) / 0.22));
+              const edgeFade = 1.0 - Math.max(0, Math.min(1, (rFloor - 0.78) / 0.57));
               const angleFade = Math.min(1, (-dy - 0.08) / 0.30);
               s.floorPool.visible = true;
               s.floorPool.position.set(hitX, FLOOR_Y + 0.0013, hitZ);
@@ -1980,6 +2022,11 @@
       // ── ARMI PCB LED Animation (shared module) ──
       if (armiState && typeof ArmiPcbEnhance !== 'undefined') {
         ArmiPcbEnhance.animate(armiState, time, introElapsed);
+      }
+
+      // ── Update CAD/Radar Grid subtle pulse clock when active ──
+      if (gridFloor && gridFloor.visible && gridFloor.material && gridFloor.material.uniforms) {
+        gridFloor.material.uniforms.uTime.value = time;
       }
 
       // ── Subtle ambient dust drift (rotation only — zero per-frame GPU buffer upload) ──
@@ -2052,46 +2099,219 @@
     }
   }
 
-  function createTurntableFloorTexture() {
-    const size = 512;
-    const c = document.createElement('canvas');
-    c.width = size; c.height = size;
-    const ctx = c.getContext('2d');
-    const cx = size / 2, cy = size / 2;
+  function createObsidianMirrorFloor(segments, lowEnd) {
+    const geo = new THREE.CircleGeometry(2.4, segments);
 
-    // Dark radial metallic base
-    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cx);
-    grad.addColorStop(0, '#1e2230');
-    grad.addColorStop(0.45, '#131520');
-    grad.addColorStop(0.85, '#0b0c12');
-    grad.addColorStop(1, '#07080c');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-
-    // Fine brushed concentric grooves
-    ctx.lineWidth = 1;
-    for (let r = 18; r < cx - 4; r += 5) {
-      ctx.strokeStyle = (r % 25 === 0) ? 'rgba(0, 229, 160, 0.08)' : 'rgba(255, 255, 255, 0.025)';
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
+    // Fallback glossy dark radial floor if THREE.Reflector is unavailable
+    if (typeof THREE.Reflector === 'undefined') {
+      const fallbackMat = new THREE.ShaderMaterial({
+        uniforms: {},
+        vertexShader: `
+          varying vec2 vLocalPos;
+          void main() {
+            vLocalPos = position.xy;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vLocalPos;
+          void main() {
+            float r = length(vLocalPos);
+            float alpha = pow(1.0 - smoothstep(0.22, 1.50, r), 1.45) * 0.90;
+            if (alpha <= 0.003) discard;
+            vec3 col = vec3(0.025, 0.030, 0.048) + vec3(0.015, 0.025, 0.030) * exp(-r * r * 3.5);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: true
+      });
+      const fallbackMesh = new THREE.Mesh(geo, fallbackMat);
+      fallbackMesh.rotation.x = -Math.PI / 2;
+      fallbackMesh.position.y = FLOOR_Y;
+      fallbackMesh.renderOrder = 1;
+      return fallbackMesh;
     }
 
-    // Subtle precision degree ticks around the inner ring
-    ctx.strokeStyle = 'rgba(0, 229, 160, 0.18)';
-    for (let deg = 0; deg < 360; deg += 15) {
-      const rad = deg * Math.PI / 180;
-      const inner = (deg % 45 === 0) ? cx * 0.24 : cx * 0.26;
-      const outer = cx * 0.29;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
-      ctx.lineTo(cx + Math.cos(rad) * outer, cy + Math.sin(rad) * outer);
-      ctx.stroke();
-    }
+    const obsidianShader = {
+      name: 'ObsidianMirrorShader',
+      uniforms: {
+        color: { value: null },
+        tDiffuse: { value: null },
+        textureMatrix: { value: null }
+      },
+      vertexShader: `
+        uniform mat4 textureMatrix;
+        varying vec4 vUv;
+        varying vec2 vLocalPos;
+        varying vec3 vWorldPos;
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        void main() {
+          vUv = textureMatrix * vec4(position, 1.0);
+          vLocalPos = position.xy;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+          #include <logdepthbuf_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 color;
+        uniform sampler2D tDiffuse;
+        varying vec4 vUv;
+        varying vec2 vLocalPos;
+        varying vec3 vWorldPos;
+        #include <logdepthbuf_pars_fragment>
+        void main() {
+          #include <logdepthbuf_fragment>
+          float r = length(vLocalPos);
+          // Seamless radial dissolve into dark page background (no circular saucer horizon)
+          float edge = 1.0 - smoothstep(0.22, 1.55, r);
+          float alpha = pow(edge, 1.45) * 0.94;
+          if (alpha <= 0.003) discard;
 
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+          // Subtle 5-tap satin obsidian micro-blur on the live reflection
+          vec2 uv = vUv.xy / max(vUv.w, 1e-4);
+          float off = 0.0018;
+          vec3 refl = texture2D(tDiffuse, uv).rgb * 0.40
+                    + texture2D(tDiffuse, uv + vec2( off,  off)).rgb * 0.15
+                    + texture2D(tDiffuse, uv + vec2(-off,  off)).rgb * 0.15
+                    + texture2D(tDiffuse, uv + vec2( off, -off)).rgb * 0.15
+                    + texture2D(tDiffuse, uv + vec2(-off, -off)).rgb * 0.15;
+
+          // Physical grazing-angle Fresnel boost on dark polished stone/glass
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(abs(V.y), 0.0, 1.0);
+          float fresnel = mix(0.26, 0.68, pow(1.0 - ndv, 2.0));
+
+          // Deep obsidian studio floor base + gentle center ambient pool
+          float centerGlow = exp(-r * r * 3.6);
+          vec3 obsidian = vec3(0.014, 0.017, 0.028) + vec3(0.009, 0.016, 0.022) * centerGlow;
+          // Attenuate reflection slightly toward outer fade so bright sky beams melt out naturally
+          float reflMask = 1.0 - smoothstep(0.45, 1.38, r);
+          vec3 col = obsidian + refl * color * fresnel * (0.35 + 0.65 * reflMask);
+
+          gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `
+    };
+
+    const texRes = lowEnd ? 512 : 1024;
+    const mirror = new THREE.Reflector(geo, {
+      clipBias: 0.004,
+      textureWidth: texRes,
+      textureHeight: texRes,
+      color: 0xaab4c6,
+      shader: obsidianShader
+    });
+    mirror.material.transparent = true;
+    mirror.material.depthWrite = true;
+    mirror.material.dithering = true;
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.y = FLOOR_Y;
+    mirror.renderOrder = 1;
+    return mirror;
+  }
+
+  function createCadGridFloor(segments) {
+    const geo = new THREE.CircleGeometry(2.6, segments);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0.0 },
+        uReducedMotion: { value: prefersReducedMotion ? 1.0 : 0.0 },
+        uBaseAlpha: { value: 1.0 },
+        uLineGain: { value: 1.0 }
+      },
+      vertexShader: `
+        varying vec2 vLocalPos;
+        void main() {
+          vLocalPos = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uReducedMotion;
+        uniform float uBaseAlpha;
+        uniform float uLineGain;
+        varying vec2 vLocalPos;
+        void main() {
+          float r = length(vLocalPos);
+          // Seamless fade into dark void — zero hard saucer edge
+          float baseAlpha = pow(1.0 - smoothstep(0.18, 1.48, r), 1.55) * 0.88 * uBaseAlpha;
+          float gridMask = pow(1.0 - smoothstep(0.10, 1.22, r), 1.35);
+          if (baseAlpha <= 0.003 && gridMask <= 0.003) discard;
+
+          // Ultra-fine screen-space anti-aliased Cartesian micro-grid (0.055m) & major CAD grid (0.22m)
+          vec2 subCoord = vLocalPos / 0.055;
+          vec2 subDist = abs(fract(subCoord - 0.5) - 0.5) / max(fwidth(subCoord), vec2(1e-4));
+          float subLine = 1.0 - min(min(subDist.x, subDist.y), 1.0);
+
+          vec2 majCoord = vLocalPos / 0.22;
+          vec2 majDist = abs(fract(majCoord - 0.5) - 0.5) / max(fwidth(majCoord), vec2(1e-4));
+          float majLine = 1.0 - min(min(majDist.x, majDist.y), 1.0);
+
+          // Crisp engineering '+' crosshair marks at major intersections
+          vec2 cellPos = abs(fract(majCoord + 0.5) - 0.5);
+          float crossH = step(cellPos.x, 0.11) * (1.0 - smoothstep(0.0, 1.35, majDist.y));
+          float crossV = step(cellPos.y, 0.11) * (1.0 - smoothstep(0.0, 1.35, majDist.x));
+          float crossMark = max(crossH, crossV);
+
+          // Two razor-thin 1px tactical radar range rings + 30° degree ticks on inner ring
+          float dr = max(fwidth(r), 1e-4);
+          float ring1 = 1.0 - smoothstep(0.0, 1.35, abs(r - 0.195) / dr);
+          float ring2 = 1.0 - smoothstep(0.0, 1.35, abs(r - 0.420) / dr);
+
+          float ang = atan(vLocalPos.y, vLocalPos.x);
+          float tickCoord = ang / (3.14159265 / 6.0); // 12 ticks (every 30°)
+          float tickDist = abs(fract(tickCoord - 0.5) - 0.5) / max(fwidth(tickCoord), 1e-4);
+          float tickBand = smoothstep(0.183, 0.186, r) * (1.0 - smoothstep(0.204, 0.207, r));
+          float ticks = (1.0 - min(tickDist, 1.0)) * tickBand;
+
+          // Subtle orthogonal crosshair axes outside PCB core
+          float axX = (1.0 - smoothstep(0.0, 1.25, abs(vLocalPos.y) / max(fwidth(vLocalPos.y), 1e-4)))
+                    * (1.0 - smoothstep(0.24, 0.88, r));
+          float axY = (1.0 - smoothstep(0.0, 1.25, abs(vLocalPos.x) / max(fwidth(vLocalPos.x), 1e-4)))
+                    * (1.0 - smoothstep(0.24, 0.88, r));
+          float axes = max(axX, axY) * smoothstep(0.11, 0.195, r);
+
+          // Ultra-subtle slow A.RM.I telemetry radar pulse (disabled under reduced-motion)
+          float sweepR = fract(uTime * 0.13) * 0.72;
+          float pulse = exp(-pow((r - sweepR) * 26.0, 2.0))
+                      * (1.0 - smoothstep(0.45, 0.72, sweepR))
+                      * (1.0 - uReducedMotion);
+
+          // Restrained dark matte editorial palette (or transparent laser-etched lines in hybrid mode)
+          vec3 lineCol = vec3(0.0);
+          lineCol += vec3(0.32, 0.42, 0.56) * subLine * 0.11;
+          lineCol += vec3(0.30, 0.58, 0.54) * (majLine * 0.16 + crossMark * 0.28);
+          lineCol += vec3(0.0, 0.90, 0.63) * (ring1 * 0.34 + ring2 * 0.16 + ticks * 0.38 + axes * 0.14);
+          lineCol += vec3(0.0, 0.90, 0.63) * pulse * 0.08;
+          lineCol *= gridMask * uLineGain;
+
+          float lineAlpha = (subLine * 0.07 + majLine * 0.14 + crossMark * 0.22 + ring1 * 0.34 + ring2 * 0.15 + ticks * 0.32 + axes * 0.11 + pulse * 0.09) * gridMask * uLineGain;
+          float alpha = clamp(baseAlpha + lineAlpha, 0.0, 0.94);
+          if (alpha <= 0.003) discard;
+
+          // In hybrid mode (uBaseAlpha == 0), normalize RGB by lineAlpha so etched hairlines stay vivid without dark haloing
+          vec3 bgCol = vec3(0.022, 0.026, 0.042);
+          vec3 col = mix(lineCol / max(lineAlpha, 0.05), bgCol + lineCol, uBaseAlpha);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+      dithering: true
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = FLOOR_Y;
+    mesh.renderOrder = 1;
+    mesh.visible = false;
+    return mesh;
   }
 
   function createContactShadowTexture() {
@@ -2247,9 +2467,9 @@
           float axisAlign = abs(dot(normalize(vBeamAxis), V));
           float angleFade = 1.0 - smoothstep(0.55, 0.88, axisAlign);
 
-          // Softly dissolve beam right at the metallic turntable floor plane (no razor-sharp depth cut)
+          // Softly dissolve beam right at the infinite stage floor plane (no razor-sharp depth cut)
           float rFloor = length(vWorldPos.xz);
-          float onFloor = 1.0 - smoothstep(0.80, 0.87, rFloor);
+          float onFloor = 1.0 - smoothstep(1.30, 1.58, rFloor);
           float floorClip = mix(1.0, smoothstep(uFloorY - 0.002, uFloorY + 0.036, vWorldPos.y), onFloor);
 
           // Ultra-subtle slow drifting stage haze shimmer

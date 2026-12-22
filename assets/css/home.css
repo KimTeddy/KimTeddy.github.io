@@ -476,7 +476,7 @@ body.light-mode .pcb-showcase {
 }
 
 body.light-mode .pcb-showcase__overlay {
-  background: linear-gradient(180deg, rgba(22, 22, 38, 0.96) 0%, #141422 100%);
+  background: linear-gradient(to top, rgba(20, 20, 34, 0.94) 0%, rgba(20, 20, 34, 0.68) 50%, rgba(20, 20, 34, 0) 100%);
 }
 
 body.light-mode .pcb-showcase__title,
@@ -501,9 +501,7 @@ body.light-mode .pcb-showcase__link .gallery-badge {
 
 .pcb-showcase__3d-wrap {
   width: 100%;
-  height: 48vh;
-  min-height: 340px;
-  max-height: 480px;
+  height: clamp(600px, calc(100svh - 68px), 860px);
   position: relative;
   cursor: grab;
 }
@@ -554,10 +552,13 @@ body.light-mode .pcb-showcase__link .gallery-badge {
 }
 
 .pcb-showcase__overlay {
-  position: relative;
+  position: absolute;
+  bottom: 0;
+  left: 0;
   width: 100%;
-  padding: var(--space-5) var(--space-6) var(--space-10);
-  background: linear-gradient(180deg, rgba(8, 8, 16, 0.92) 0%, var(--bg-primary) 100%);
+  padding: var(--space-12) var(--space-6) var(--space-7);
+  background: linear-gradient(to top, rgba(8, 8, 16, 0.94) 0%, rgba(8, 8, 16, 0.68) 48%, rgba(8, 8, 16, 0) 100%);
+  pointer-events: none;
   z-index: 5;
   display: flex;
   justify-content: center;
@@ -573,6 +574,7 @@ body.light-mode .pcb-showcase__link .gallery-badge {
   font-weight: var(--weight-extrabold);
   margin-bottom: var(--space-2);
   letter-spacing: -0.02em;
+  text-shadow: 0 2px 16px rgba(6, 8, 16, 0.85);
 }
 
 .pcb-showcase__desc {
@@ -580,6 +582,7 @@ body.light-mode .pcb-showcase__link .gallery-badge {
   color: var(--text-secondary);
   line-height: var(--leading-relaxed);
   margin-bottom: var(--space-4);
+  text-shadow: 0 1px 10px rgba(6, 8, 16, 0.85);
 }
 
 .pcb-showcase__tags {
@@ -757,12 +760,20 @@ body.light-mode .pcb-showcase__link .gallery-badge {
 
 @media(max-width:768px) {
   .pcb-showcase__3d-wrap {
-    height: 40vh;
-    min-height: 290px;
-    max-height: 360px;
+    height: 54vh;
+    min-height: 380px;
+    max-height: 500px;
   }
   .pcb-showcase__overlay {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    pointer-events: auto;
     padding: var(--space-4) var(--space-4) var(--space-8);
+    background: linear-gradient(180deg, rgba(8, 8, 16, 0.94) 0%, var(--bg-primary) 100%);
+  }
+  body.light-mode .pcb-showcase__overlay {
+    background: linear-gradient(180deg, rgba(22, 22, 38, 0.96) 0%, #141422 100%);
   }
   .pcb-showcase__title {
     font-size: var(--text-xl);

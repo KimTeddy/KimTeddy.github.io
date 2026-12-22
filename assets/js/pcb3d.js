@@ -1299,7 +1299,7 @@
     revealScene.add(sweepLight);
 
     // Store references for the reveal tick
-    const REVEAL_GRACE_MS = 700;
+    const REVEAL_GRACE_MS = 500;
     const revealState = {
       canvas: revealCanvas,
       renderer: revealRenderer,
@@ -1315,11 +1315,12 @@
       startPosY: 0,
       startRotX: 1.25,
       startRotY: -0.15,
+      dragActive: false,
       dragOffsetX: 0,
       dragOffsetY: 0,
-      scrollProgress: 0,
       detachListeners: null
     };
+    revealCanvas.style.cursor = 'grab';
     revealCanvas.__renderer = revealRenderer;
     revealCanvas.__state = revealState;
 
@@ -1346,9 +1347,7 @@
       triggerDismiss(0, -0.9, 1);
     });
 
-    // Interactive dismiss handlers (active after grace period so scroll inertia doesn't cancel reveal)
-    let scrollAccum = 0;
-    let dragActive = false;
+    // Interactive dismiss handlers: click-and-drag fling (mouse wheel & plain click do not dismiss)
     let dragStartX = 0;
     let dragStartY = 0;
 
@@ -1364,26 +1363,18 @@
       }
     };
 
-    const onWheel = (e) => {
-      if (!canInteract()) return;
-      scrollAccum += Math.abs(e.deltaY);
-      revealState.scrollProgress = Math.min(1, scrollAccum / 160);
-      if (scrollAccum >= 160) {
-        const dirY = e.deltaY >= 0 ? -0.95 : 0.95;
-        triggerDismiss(0, dirY, e.deltaY >= 0 ? 1 : -1);
-      }
-    };
-
     const onPointerDown = (e) => {
       if (e.target && e.target.closest && e.target.closest('.pcb-reveal-skip')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!canInteract()) return;
-      dragActive = true;
+      revealState.dragActive = true;
+      revealCanvas.style.cursor = 'grabbing';
       dragStartX = e.clientX;
       dragStartY = e.clientY;
     };
 
     const onPointerMove = (e) => {
-      if (!dragActive || revealState.dismissing) return;
+      if (!revealState.dragActive || revealState.dismissing) return;
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
       // Subtle tactile drag feedback on the 3D PCB
@@ -1392,31 +1383,29 @@
     };
 
     const onPointerUp = (e) => {
-      if (!dragActive || revealState.dismissing) return;
-      dragActive = false;
+      if (!revealState.dragActive || revealState.dismissing) return;
+      revealState.dragActive = false;
+      revealCanvas.style.cursor = 'grab';
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
       const dist = Math.hypot(dx, dy);
 
+      // Only dismiss when the user actually clicks and drags past the threshold (not on a plain click)
       if (dist >= 55) {
-        // Swipe fling in the user's swipe direction!
         const nx = dx / dist;
         const ny = -dy / dist; // screen Y down -> 3D Y up
         triggerDismiss(nx * 1.1, ny * 1.1, dx >= 0 ? 1 : -1);
-      } else {
-        // Simple click / tap anywhere -> dive smoothly into the 3D viewer below
-        triggerDismiss(0, -0.9, 1);
       }
     };
 
     const onPointerCancel = () => {
-      dragActive = false;
+      revealState.dragActive = false;
+      revealCanvas.style.cursor = 'grab';
       revealState.dragOffsetX = 0;
       revealState.dragOffsetY = 0;
     };
 
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('wheel', onWheel, { passive: true });
     revealCanvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerUp);
@@ -1424,7 +1413,6 @@
 
     revealState.detachListeners = () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('wheel', onWheel);
       revealCanvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -1520,9 +1508,15 @@
       revealModel.rotation.y = -0.15 + swayY + state.dragOffsetX * 2.2;
       revealModel.rotation.z = 0.05 + swayZ - state.dragOffsetX * 0.6;
 
-      // Subtle floating up/down + tactile drag & scroll-nudge offset
+      // Smoothly spring tactile drag offset back to center when released below dismiss threshold
+      if (!state.dragActive) {
+        state.dragOffsetX *= 0.82;
+        state.dragOffsetY *= 0.82;
+      }
+
+      // Subtle floating up/down + tactile drag offset
       revealModel.position.x = state.dragOffsetX;
-      revealModel.position.y = Math.sin(time * 1.5) * 0.008 + state.dragOffsetY - state.scrollProgress * 0.05;
+      revealModel.position.y = Math.sin(time * 1.5) * 0.008 + state.dragOffsetY;
 
       // Sweep Light (holo effect moving across card)
       if (sweepLight) {
@@ -1840,16 +1834,16 @@
       const phase1Duration = 2.0;
       const perimeterCount = Math.max(stageSpots.length - 1, 1);
 
-      // Phase 2: Simultaneous DMX Pan/Tilt Sweep-Up (2.0 to 3.5 seconds)
+      // Phase 2 → Phase 3: Seamless DMX Sweep-Up Flowing Directly Into Traveling Stage Wave
+      // Wave clock runs continuously from the start of the lift (2.0s) and blends in during the upper
+      // portion of the rise so fixtures transition into the wave mid-motion with zero pause or hesitation.
       const phase2Duration = 1.5;
       const swingElapsed = Math.max(introElapsed - phase1Duration, 0);
       const swingProgress = Math.min(Math.max(swingElapsed / phase2Duration, 0), 1);
-      const ease = 1 - Math.pow(1 - swingProgress, 4);
+      const ease = 1 - Math.pow(1 - swingProgress, 3);
 
-      // Phase 3: Gentle Traveling Stage Wave (starts smoothly after Phase 2 settles at 3.5s)
-      const idleElapsed = Math.max(introElapsed - (phase1Duration + phase2Duration), 0);
-      const rawIdle = prefersReducedMotion ? 0 : Math.min(idleElapsed / 1.4, 1);
-      const idleBlend = rawIdle * rawIdle * (3 - 2 * rawIdle);
+      const rawWave = prefersReducedMotion ? 0 : Math.min(Math.max((swingProgress - 0.18) / 0.78, 0), 1);
+      const waveBlend = rawWave * rawWave * (3 - 2 * rawWave);
 
       // Subtle synchronized stage power-up boost on the key spotlight (85% -> 100%)
       if (stageKeySpot) {
@@ -1873,25 +1867,28 @@
         // Mechanical Pan (Y) + Tilt (-X) interpolation (zero gimbal lock, zero yoke/truss clipping)
         let curPan, curElev;
         if (s.isCenter) {
-          const centerSwingProgress = Math.min(swingProgress / 0.6, 1.0);
-          const centerEase = 1 - Math.pow(1 - centerSwingProgress, 4);
+          const centerSwingProgress = Math.min(swingProgress / 0.65, 1.0);
+          const centerEase = 1 - Math.pow(1 - centerSwingProgress, 3);
           curPan = s.startPan + (s.endPan - s.startPan) * centerEase;
           curElev = s.startElev + (s.endElev - s.startElev) * centerEase;
-          if (idleBlend > 0) {
-            // Subtle slow zenith precession (~0°..3° tilt) for the top crown beacon
-            curPan += idleElapsed * 0.55;
-            curElev -= (0.052 * (0.5 + 0.5 * Math.sin(idleElapsed * 1.0))) * idleBlend;
+          const rawCenterWave = prefersReducedMotion ? 0 : Math.min(Math.max((centerSwingProgress - 0.45) / 0.55, 0), 1);
+          const centerWaveBlend = rawCenterWave * rawCenterWave * (3 - 2 * rawCenterWave);
+          if (centerWaveBlend > 0) {
+            // Seamlessly carry spiral momentum into slow zenith precession (~0°..3° tilt)
+            const centerWaveT = Math.max(swingElapsed - 0.45 * phase2Duration * 0.65, 0);
+            curPan += centerWaveT * 0.55 * centerWaveBlend;
+            curElev -= (0.052 * (0.5 + 0.5 * Math.sin(centerWaveT * 1.0))) * centerWaveBlend;
           }
         } else {
           curPan = s.startPan + (s.endPan - s.startPan) * ease;
           curElev = s.startElev + (s.endElev - s.startElev) * ease;
-          if (idleBlend > 0) {
-            // Smooth 2-crest traveling wave around the square truss (±4.9° tilt, ±4.3° Lissajous pan)
+          if (waveBlend > 0) {
+            // Smooth 2-crest traveling wave blended in during the upper lift (±4.9° tilt, ±4.3° Lissajous pan)
             const wavePhase = (i / perimeterCount) * Math.PI * 4;
-            const elevWave = Math.sin(idleElapsed * 1.15 - wavePhase) * 0.085;
-            const panWave = Math.cos(idleElapsed * 0.85 - wavePhase * 0.5) * 0.075;
-            curElev += elevWave * idleBlend;
-            curPan += panWave * idleBlend;
+            const elevWave = Math.sin(swingElapsed * 1.15 - wavePhase) * 0.085;
+            const panWave = Math.cos(swingElapsed * 0.85 - wavePhase * 0.5) * 0.075;
+            curElev += elevWave * waveBlend;
+            curPan += panWave * waveBlend;
           }
         }
 

@@ -668,6 +668,9 @@
     }
 
     document.addEventListener('mouseleave', (e) => {
+      if (document.documentElement.classList.contains('pcb-scrollbar-dragging')) {
+        return;
+      }
       const clientW = document.documentElement.clientWidth;
       const scrollbarW = window.innerWidth - clientW;
       const hasVerticalScrollbar = document.documentElement.scrollHeight > window.innerHeight + 1;
@@ -1411,8 +1414,10 @@
           '%c  teddy.whoami()%c  — 엔지니어 프로필 보기\n' +
           '%c  teddy.bear()  %c  — 메인 화면 곰돌이 점프 & 공중제비!\n' +
           '%c  teddy.goal()  %c  — 미니 축구 현재 스코어 확인\n' +
+          '%c  teddy.scrollbar() %c— PCB 오실로스코프 스크롤바 ON/OFF 토글\n' +
           '%c  teddy.theme() %c  — 다크/라이트 테마 전환',
           'color:#00e5a0;font-weight:700;font-size:12px;font-family:monospace;',
+          'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
           'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
           'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
           'color:#38bdf8;font-weight:700;font-family:monospace;', 'color:#d0d0e0;font-family:monospace;',
@@ -1452,6 +1457,20 @@
           return;
         }
         console.log(`%c⚽ 현재 미니 축구 스코어: ${pet.goalScore}골 (마우스를 창 밖으로 보내 공을 차보세요!)`, 'color:#00e5a0;font-family:monospace;');
+      },
+      scrollbar(forceState) {
+        if (!window.pcbScrollbar) {
+          console.log('%c⚡ PCB 스크롤바 모듈이 로드되지 않았습니다.', 'color:#f59e0b;font-family:monospace;');
+          return;
+        }
+        const next = typeof forceState === 'boolean'
+          ? window.pcbScrollbar.setEnabled(forceState)
+          : window.pcbScrollbar.toggle();
+        console.log(
+          `%c⚡ PCB 오실로스코프 스크롤바: ${next ? 'ON (활성화)' : 'OFF (기본 스크롤바 복원)'} (pcb-scrollbar.js: ENABLE_PCB_SCROLLBAR)`,
+          `color:${next ? '#00e5a0' : '#8888a0'};font-family:monospace;`
+        );
+        return next;
       },
       theme() {
         const btn = document.querySelector('.theme-toggle');

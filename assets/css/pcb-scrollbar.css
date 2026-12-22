@@ -1,0 +1,722 @@
+/* ============================================================================
+ * pcb-scrollbar.css — Embedded PCB Signal Bus & Oscilloscope Scrollbar
+ *                     + Technician Pixel Bear
+ * Active ONLY when <html class="pcb-scrollbar-on"> is enabled via
+ * ENABLE_PCB_SCROLLBAR in assets/js/pcb-scrollbar.js.
+ * ============================================================================ */
+
+/* Hide native scrollbar cleanly ONLY while custom PCB scrollbar is ON */
+html.pcb-scrollbar-on {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.pcb-scrollbar-on::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+html.pcb-scrollbar-dragging,
+html.pcb-scrollbar-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: grabbing !important;
+}
+
+/* ── Root Stage (Right Edge Fixed Overlay) ── */
+.pcb-sb {
+  --pcb-accent: var(--accent-primary, #00e5a0);
+  --pcb-accent-rgb: var(--accent-primary-rgb, 0, 229, 160);
+  --pcb-secondary: var(--accent-secondary, #3b82f6);
+  --pcb-secondary-rgb: var(--accent-secondary-rgb, 59, 130, 246);
+  --pcb-gold: #fbbf24;
+  --pcb-gold-rgb: 251, 191, 36;
+  --pcb-chip-bg: #0f1420;
+  --pcb-chip-bg-2: #161e2f;
+  --pcb-chip-border: rgba(var(--pcb-accent-rgb), 0.55);
+  --pcb-hud-bg: rgba(11, 14, 23, 0.88);
+  --pcb-hud-border: rgba(var(--pcb-accent-rgb), 0.34);
+  --pcb-hud-text: #eaf6f1;
+  --pcb-hud-muted: #8c9bb0;
+
+  position: fixed;
+  top: calc(var(--nav-height, 64px) + 8px);
+  bottom: 12px;
+  right: 0;
+  width: 34px;
+  z-index: 1200;
+  pointer-events: none;
+  contain: layout style;
+  transition: opacity 0.28s ease;
+}
+
+body.light-mode .pcb-sb,
+html.light-mode-init .pcb-sb {
+  --pcb-gold: #d97706;
+  --pcb-gold-rgb: 217, 119, 6;
+  --pcb-chip-bg: #f6faf8;
+  --pcb-chip-bg-2: #e6f2ec;
+  --pcb-chip-border: rgba(0, 158, 104, 0.62);
+  --pcb-hud-bg: rgba(255, 255, 255, 0.92);
+  --pcb-hud-border: rgba(0, 158, 104, 0.35);
+  --pcb-hud-text: #101828;
+  --pcb-hud-muted: #526071;
+}
+
+.pcb-sb.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── HiDPI Oscilloscope & PCB Routing Canvas ── */
+.pcb-sb__canvas {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 96px;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+/* ── Interactive Track Hit Area (Slim Right Edge Only) ── */
+.pcb-sb__rail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 100%;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* ── IC Chip Slider Thumb (SMD QFN / DIP Package) ── */
+.pcb-sb__thumb {
+  position: absolute;
+  top: 0;
+  right: 7px;
+  width: 14px;
+  height: 64px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--pcb-chip-bg-2) 0%, var(--pcb-chip-bg) 50%, var(--pcb-chip-bg-2) 100%);
+  border: 1px solid var(--pcb-chip-border);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 12px rgba(var(--pcb-accent-rgb), 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: auto;
+  cursor: grab;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition:
+    width 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    right 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Metallic SMD IC Lead Pins on left & right sides */
+.pcb-sb__thumb::before,
+.pcb-sb__thumb::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(var(--pcb-gold-rgb), 0.85) 0px,
+    rgba(var(--pcb-gold-rgb), 0.85) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity 0.18s ease, background 0.18s ease;
+}
+
+.pcb-sb__thumb::before {
+  left: -3px;
+  border-radius: 1px 0 0 1px;
+}
+
+.pcb-sb__thumb::after {
+  right: -3px;
+  border-radius: 0 1px 1px 0;
+}
+
+/* Pin-1 dot & central status LED core inside the IC chip */
+.pcb-sb__chip-core {
+  position: absolute;
+  inset: 3px 2px;
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  pointer-events: none;
+}
+
+.pcb-sb__pin1 {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(var(--pcb-gold-rgb), 0.9);
+  align-self: flex-start;
+  margin-left: 1px;
+  box-shadow: 0 0 4px rgba(var(--pcb-gold-rgb), 0.65);
+}
+
+.pcb-sb__led {
+  width: 4px;
+  height: 14px;
+  border-radius: 99px;
+  background: var(--pcb-accent);
+  box-shadow: 0 0 8px rgba(var(--pcb-accent-rgb), 0.9);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, height 0.15s ease;
+}
+
+.pcb-sb__notch {
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(var(--pcb-accent-rgb), 0.38);
+}
+
+/* Hover / Active / Overclock / Bear-External-Takeover states */
+.pcb-sb.is-hovered .pcb-sb__thumb,
+.pcb-sb.is-dragging .pcb-sb__thumb {
+  width: 16px;
+  right: 6px;
+  border-color: var(--pcb-accent);
+  box-shadow:
+    0 0 0 1px rgba(var(--pcb-accent-rgb), 0.35),
+    0 0 18px rgba(var(--pcb-accent-rgb), 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.pcb-sb.is-hovered .pcb-sb__thumb::before,
+.pcb-sb.is-hovered .pcb-sb__thumb::after,
+.pcb-sb.is-dragging .pcb-sb__thumb::before,
+.pcb-sb.is-dragging .pcb-sb__thumb::after {
+  opacity: 1;
+}
+
+.pcb-sb.is-dragging .pcb-sb__thumb {
+  cursor: grabbing;
+}
+
+.pcb-sb.is-overclock .pcb-sb__thumb {
+  border-color: var(--pcb-gold);
+  box-shadow:
+    0 0 0 1px rgba(var(--pcb-gold-rgb), 0.45),
+    0 0 22px rgba(var(--pcb-gold-rgb), 0.7),
+    0 0 12px rgba(var(--pcb-accent-rgb), 0.5);
+}
+
+.pcb-sb.is-overclock .pcb-sb__led {
+  background: var(--pcb-gold);
+  box-shadow: 0 0 12px rgba(var(--pcb-gold-rgb), 1);
+  height: 18px;
+}
+
+.pcb-sb.is-external-bear .pcb-sb__thumb {
+  border-color: var(--pcb-accent);
+  box-shadow:
+    0 0 0 2px rgba(var(--pcb-accent-rgb), 0.35),
+    0 0 24px rgba(var(--pcb-accent-rgb), 0.85);
+}
+
+/* ── Technician Pixel Bear (Rides the IC Chip Thumb) ── */
+.pcb-sb__bear-anchor {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  z-index: 3;
+  transition: opacity 0.25s ease;
+}
+
+.pcb-sb.is-external-bear .pcb-sb__bear-anchor {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.pcb-sb__bear-btn {
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: 50% 90%;
+  outline: none;
+}
+
+.pcb-sb__bear-btn:focus-visible {
+  outline: 2px solid var(--pcb-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.pcb-sb__bear-sprite {
+  display: block;
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background-image: url('../images/site/pixel-character.png');
+  background-size: 120px 120px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.48));
+  transform-origin: 50% 88%;
+  opacity: 0.84;
+  transition: opacity 0.22s ease, filter 0.22s ease;
+}
+
+.pcb-sb.is-scrolling .pcb-sb__bear-sprite,
+.pcb-sb.is-hovered .pcb-sb__bear-sprite,
+.pcb-sb.is-dragging .pcb-sb__bear-sprite,
+.pcb-sb__bear-btn:hover .pcb-sb__bear-sprite {
+  opacity: 1;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 6px rgba(var(--pcb-accent-rgb), 0.35));
+}
+
+.pcb-sb.is-overclock .pcb-sb__bear-sprite {
+  filter:
+    drop-shadow(0 0 8px rgba(var(--pcb-gold-rgb), 0.85))
+    drop-shadow(0 0 14px rgba(var(--pcb-accent-rgb), 0.55));
+}
+
+/* Bear Poses on 4x4 Sprite Sheet (30px tile = 120x120 sheet) */
+.pcb-sb__bear-sprite.pose-idle {
+  animation: pcb-bear-idle 0.9s steps(4) infinite;
+}
+
+.pcb-sb__bear-sprite.pose-walk {
+  animation: pcb-bear-walk 0.36s steps(4) infinite;
+}
+
+.pcb-sb__bear-sprite.pose-surf {
+  background-position: -60px -60px; /* Row 2, Col 2: Arms spread gliding */
+  animation: pcb-bear-surf-bob 0.32s ease-in-out infinite alternate;
+}
+
+.pcb-sb__bear-sprite.pose-climb {
+  background-position: -30px -60px; /* Row 2, Col 1: Arms raised boost */
+  animation: pcb-bear-climb-hop 0.28s ease-in-out infinite alternate;
+}
+
+.pcb-sb__bear-sprite.pose-overclock {
+  background-position: -90px -90px; /* Row 3, Col 3: Turbo dash */
+  animation: pcb-bear-overclock-vibe 0.14s linear infinite alternate;
+}
+
+.pcb-sb__bear-sprite.pose-grab {
+  animation: pcb-bear-grab-frames 0.28s step-end infinite, pcb-bear-grab-sway 0.26s ease-in-out infinite alternate;
+}
+
+.pcb-sb__bear-sprite.pose-inspect {
+  animation: pcb-bear-inspect-frames 0.42s step-end infinite;
+}
+
+.pcb-sb__bear-sprite.pose-celebrate {
+  background-position: -30px -60px; /* Arms up cheer */
+  animation: pcb-bear-cheer 0.42s ease-in-out 2;
+}
+
+.pcb-sb__bear-sprite.pose-backflip {
+  background-position: -30px -60px;
+  transform-origin: 50% 50%;
+  animation: pcb-bear-backflip 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Tiny Zzz / Spark micro indicator badge (positioned dynamically to never overlap HUD) */
+.pcb-sb__bear-badge {
+  position: absolute;
+  top: 0;
+  right: 40px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--pcb-hud-bg);
+  border: 1px solid var(--pcb-hud-border);
+  color: var(--pcb-accent);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  z-index: 5;
+}
+
+.pcb-sb__bear-badge.is-visible {
+  opacity: 1;
+}
+
+/* ── Live Embedded Telemetry HUD (Appears on Scroll / Hover / Drag) ── */
+.pcb-sb__hud {
+  position: absolute;
+  top: 0;
+  right: 40px;
+  min-width: 112px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--pcb-hud-bg);
+  border: 1px solid var(--pcb-hud-border);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.35),
+    0 0 14px rgba(var(--pcb-accent-rgb), 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--font-mono, monospace);
+  color: var(--pcb-hud-text);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.22s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+  z-index: 2;
+}
+
+.pcb-sb__hud.is-visible {
+  opacity: 1;
+}
+
+.pcb-sb.is-overclock .pcb-sb__hud {
+  border-color: rgba(var(--pcb-gold-rgb), 0.65);
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.42),
+    0 0 18px rgba(var(--pcb-gold-rgb), 0.28);
+}
+
+/* Silkscreen pointer arrow connecting HUD to thumb */
+.pcb-sb__hud::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  background: var(--pcb-hud-bg);
+  border-top: 1px solid var(--pcb-hud-border);
+  border-right: 1px solid var(--pcb-hud-border);
+  transform: rotate(45deg);
+}
+
+.pcb-sb.is-overclock .pcb-sb__hud::after {
+  border-top-color: rgba(var(--pcb-gold-rgb), 0.65);
+  border-right-color: rgba(var(--pcb-gold-rgb), 0.65);
+}
+
+.pcb-sb__hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  line-height: 1.2;
+  margin-bottom: 3px;
+}
+
+.pcb-sb__hud-addr {
+  color: var(--pcb-accent);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.pcb-sb.is-overclock .pcb-sb__hud-addr {
+  color: var(--pcb-gold);
+}
+
+.pcb-sb__hud-pct {
+  color: var(--pcb-hud-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.pcb-sb__hud-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9.5px;
+  line-height: 1.2;
+  color: var(--pcb-hud-muted);
+}
+
+.pcb-sb__hud-volt {
+  color: var(--pcb-hud-text);
+  font-weight: 500;
+}
+
+.pcb-sb__hud-freq {
+  color: var(--pcb-secondary);
+  font-weight: 600;
+}
+
+.pcb-sb.is-overclock .pcb-sb__hud-freq {
+  color: var(--pcb-gold);
+}
+
+/* Miniature Live Oscilloscope Monitor inside HUD */
+.pcb-sb__scope {
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(var(--pcb-accent-rgb), 0.22);
+}
+
+body.light-mode .pcb-sb__scope,
+html.light-mode-init .pcb-sb__scope {
+  background: rgba(10, 22, 18, 0.06);
+  border-color: rgba(0, 158, 104, 0.26);
+}
+
+.pcb-sb__hud-section {
+  margin-top: 4px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(var(--pcb-accent-rgb), 0.22);
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: var(--pcb-hud-text);
+  max-width: 152px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pcb-sb__hud-section-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcb-sb__hud-section:empty {
+  display: none;
+}
+
+.pcb-sb__hud-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pcb-accent);
+  box-shadow: 0 0 6px rgba(var(--pcb-accent-rgb), 0.85);
+  flex-shrink: 0;
+}
+
+.pcb-sb.is-overclock .pcb-sb__hud-dot {
+  background: var(--pcb-gold);
+  box-shadow: 0 0 8px rgba(var(--pcb-gold-rgb), 0.95);
+}
+
+/* ── Section Via Hover Silkscreen Tooltip ── */
+.pcb-sb__via-tip {
+  position: absolute;
+  top: 0;
+  right: 36px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--pcb-hud-bg);
+  border: 1px solid rgba(var(--pcb-gold-rgb), 0.55);
+  color: var(--pcb-hud-text);
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.14s ease;
+  z-index: 4;
+}
+
+.pcb-sb__via-tip.is-visible {
+  opacity: 1;
+}
+
+.pcb-sb__via-tag {
+  color: var(--pcb-gold);
+  margin-right: 5px;
+}
+
+/* ── Keyframe Animations ── */
+@keyframes pcb-bear-idle {
+  from { background-position: 0 0; }
+  to   { background-position: -120px 0; }
+}
+
+@keyframes pcb-bear-walk {
+  from { background-position: 0 -30px; }
+  to   { background-position: -120px -30px; }
+}
+
+@keyframes pcb-bear-surf-bob {
+  from { transform: translateY(0) rotate(-7deg); }
+  to   { transform: translateY(2px) rotate(-13deg); }
+}
+
+@keyframes pcb-bear-climb-hop {
+  from { transform: translateY(0) rotate(5deg); }
+  to   { transform: translateY(-3px) rotate(11deg); }
+}
+
+@keyframes pcb-bear-overclock-vibe {
+  from { transform: translate(-1px, -1px) rotate(-8deg) scale(1.06); }
+  to   { transform: translate(1px, 1px) rotate(-14deg) scale(1.06); }
+}
+
+@keyframes pcb-bear-grab-frames {
+  0%, 49.9%   { background-position: -30px -60px; }
+  50%, 100%   { background-position: -90px -90px; }
+}
+
+@keyframes pcb-bear-grab-sway {
+  from { transform: rotate(-9deg); }
+  to   { transform: rotate(9deg); }
+}
+
+@keyframes pcb-bear-inspect-frames {
+  0%, 49.9%   { background-position: 0 -90px; }
+  50%, 100%   { background-position: -30px -90px; }
+}
+
+@keyframes pcb-bear-cheer {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-5px) scale(1.08); }
+}
+
+@keyframes pcb-bear-backflip {
+  0%   { transform: translateY(0) rotate(0deg) scale(1); }
+  45%  { transform: translateY(-18px) rotate(-190deg) scale(1.12); }
+  85%  { transform: translateY(-3px) rotate(-355deg) scale(0.96, 1.06); }
+  100% { transform: translateY(0) rotate(-360deg) scale(1); }
+}
+
+/* ── Mobile / Touch Compact Telemetry Mode ── */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .pcb-sb {
+    width: 18px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+
+  .pcb-sb.is-scrolling,
+  .pcb-sb.is-external-bear {
+    opacity: 1;
+  }
+
+  .pcb-sb__rail,
+  .pcb-sb__thumb,
+  .pcb-sb__bear-btn {
+    pointer-events: none;
+  }
+
+  .pcb-sb__canvas {
+    width: 48px;
+  }
+
+  .pcb-sb__thumb {
+    right: 3px;
+    width: 8px;
+  }
+
+  .pcb-sb__thumb::before,
+  .pcb-sb__thumb::after {
+    display: none;
+  }
+
+  .pcb-sb__pin1,
+  .pcb-sb__notch {
+    display: none;
+  }
+
+  .pcb-sb__led {
+    width: 3px;
+    height: 10px;
+  }
+
+  .pcb-sb__bear-anchor {
+    right: 0;
+    width: 24px;
+    height: 24px;
+  }
+
+  .pcb-sb__bear-btn,
+  .pcb-sb__bear-sprite {
+    width: 24px;
+    height: 24px;
+    background-size: 96px 96px;
+  }
+
+  .pcb-sb__bear-sprite.pose-idle  { animation: pcb-bear-idle-sm 0.9s steps(4) infinite; }
+  .pcb-sb__bear-sprite.pose-walk  { animation: pcb-bear-walk-sm 0.36s steps(4) infinite; }
+  .pcb-sb__bear-sprite.pose-surf  { background-position: -48px -48px; }
+  .pcb-sb__bear-sprite.pose-climb { background-position: -24px -48px; }
+  .pcb-sb__bear-sprite.pose-overclock { background-position: -72px -72px; }
+  .pcb-sb__bear-sprite.pose-celebrate { background-position: -24px -48px; }
+
+  .pcb-sb__hud {
+    right: 26px;
+    min-width: 88px;
+    padding: 4px 7px;
+  }
+
+  .pcb-sb__hud-section,
+  .pcb-sb__scope {
+    display: none;
+  }
+
+  .pcb-sb__via-tip {
+    display: none;
+  }
+}
+
+@keyframes pcb-bear-idle-sm {
+  from { background-position: 0 0; }
+  to   { background-position: -96px 0; }
+}
+
+@keyframes pcb-bear-walk-sm {
+  from { background-position: 0 -24px; }
+  to   { background-position: -96px -24px; }
+}
+
+/* ── Reduced Motion Support ── */
+@media (prefers-reduced-motion: reduce) {
+  .pcb-sb__bear-sprite {
+    animation: none !important;
+  }
+  .pcb-sb__thumb,
+  .pcb-sb__hud,
+  .pcb-sb__via-tip {
+    transition: none !important;
+  }
+}

@@ -98,6 +98,7 @@
   let camTween = null;
   let idleTimer = null;
   let isInView = true;
+  let lastPortraitOverview = false;
   let lastT = 0;
   const clock = new THREE.Clock();
 
@@ -192,7 +193,7 @@
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
     controls.minDistance = 0.7;
-    controls.maxDistance = HALL_R + 7;
+    controls.maxDistance = Math.max(HALL_R + 7, HALL_R * 1.65);
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.minPolarAngle = Math.PI * 0.08;
     controls.target.set(0, 2.0, 0);
@@ -225,21 +226,30 @@
     // camera descent stay smooth at 60fps; remaining exhibits stagger in one
     // by one in the background without freezing the main thread.
     if (pedestals.length) {
+      const centerPed = pedestals[centerIndex];
+      const centerHasModel = !!(centerPed && !centerPed.entry.placeholder && centerPed.entry.model);
       enqueueLoad(centerIndex, true);
       const others = [];
       for (var pi = 0; pi < pedestals.length; pi++) {
-        if (pi !== centerIndex) others.push(pi);
+        if (pi === centerIndex) continue;
+        var p = pedestals[pi];
+        if (!p.entry.placeholder && p.entry.model) others.push(pi);
       }
       others.sort(function (a, b) {
-        return Math.abs(a - centerIndex) - Math.abs(b - centerIndex);
+        const d = Math.abs(a - centerIndex) - Math.abs(b - centerIndex);
+        return d !== 0 ? d : b - a;
       });
-      others.forEach(function (idx) { enqueueLoad(idx, false); });
+      // Cap startup background preload to MAX_LOADED so mobile does not
+      // download & immediately evict closer exhibits via the LRU cap.
+      const bgBudget = Math.max(0, MAX_LOADED - (centerHasModel ? 1 : 0));
+      others.slice(0, bgBudget).forEach(function (idx) { enqueueLoad(idx, false); });
       retargetRig(centerIndex);
     }
 
     buildDust();
     buildUI();
 
+    lastPortraitOverview = isPortraitOverview();
     window.addEventListener('resize', onResize);
     initRaycast();
     initVisibilityPause();
@@ -916,7 +926,32 @@
     return { pos: pos, target: new THREE.Vector3(ped.pos.x, targetY, ped.pos.z) };
   }
 
+  function isPortraitOverview() {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    return h > 0 ? (w / h) < 0.95 : w <= 768;
+  }
+
   function overviewView() {
+    // On portrait / narrow viewports the tight horizontal FOV clips a straight
+    // front-on view to only ~3 pedestals. Elevate and angle obliquely along the
+    // arc flank so pedestals & spotlight beams stack diagonally in depth.
+    if (isPortraitOverview()) {
+      const dist = Math.max(HALL_R * 1.48, HALL_R + 5.8);
+      const az = -76 * (Math.PI / 180);
+      const el = 33 * (Math.PI / 180);
+      const target = new THREE.Vector3(0, 1.85, -ARC_RADIUS * 0.34);
+      const horiz = dist * Math.cos(el);
+      return {
+        pos: new THREE.Vector3(
+          target.x + horiz * Math.sin(az),
+          target.y + dist * Math.sin(el),
+          target.z + horiz * Math.cos(az)
+        ),
+        target: target
+      };
+    }
+
     // Pull back far enough to frame the whole arc, whatever its size
     const dist = HALL_R + 2.5;
     return {
@@ -1421,5 +1456,13 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+
+    const nowPortrait = isPortraitOverview();
+    if (nowPortrait !== lastPortraitOverview) {
+      lastPortraitOverview = nowPortrait;
+      if (currentIndex === -1) {
+        tweenCamera(overviewView(), 0.9);
+      }
+    }
   }
 })();

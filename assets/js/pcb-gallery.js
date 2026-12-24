@@ -1356,7 +1356,7 @@
     intro.elapsed = 0;
   }
 
-  function setAllPedestalsSettled() {
+  function setAllPedestalsSettled(preserveActiveModels) {
     pedestals.forEach(function (ped) {
       ped.lift = 1;
       ped.lightFade = 1;
@@ -1372,13 +1372,16 @@
       if (ped.holo) ped.holo.visible = true;
       if (ped.modelGroup) {
         const mg = ped.modelGroup;
+        const alreadyActive = mg.visible && (mg.userData.grow >= 1 || (preserveActiveModels && mg.userData.grow > 0));
         mg.visible = true;
-        mg.scale.setScalar(1);
-        mg.position.y = mg.userData.baseY || MODEL_Y;
-        mg.rotation.x = mg.userData.baseRotX || Math.PI / 3;
-        mg.rotation.y = ped.angle;
-        mg.userData.grow = 1;
-        mg.userData.spawnRingFired = true;
+        if (!alreadyActive) {
+          mg.scale.setScalar(1);
+          mg.position.y = mg.userData.baseY || MODEL_Y;
+          mg.rotation.x = mg.userData.baseRotX || Math.PI / 3;
+          mg.rotation.y = ped.angle;
+          mg.userData.grow = 1;
+          mg.userData.spawnRingFired = true;
+        }
       }
       if (ped.spot) {
         ped.spot.headGroup.rotation.x = Math.PI / 2;
@@ -1395,7 +1398,7 @@
   function finishIntro(snapToFocus) {
     intro.active = false;
     if (hallEl) hallEl.classList.remove('is-intro');
-    setAllPedestalsSettled();
+    setAllPedestalsSettled(Boolean(snapToFocus));
     controls.enabled = true;
 
     if (snapToFocus && pedestals.length) {
